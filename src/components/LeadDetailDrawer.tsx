@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
   AlertTriangle,
   ArrowRightLeft,
@@ -19,6 +19,7 @@ import {
   X,
 } from "lucide-react";
 import {
+  buildWhatsAppDeepLink,
   buildWhatsAppUrl,
   formatPhoneBR,
   getGreetingByTimezone,
@@ -37,6 +38,7 @@ type LeadDetailDrawerProps = {
   sellers: AdminUserItem[];
   onClose: () => void;
   onRefresh: () => Promise<void>;
+  onOptimisticContact?: (leadId: string, wasAvailable: boolean) => void;
   onOpenCloseSale: (lead: LeadItem) => void;
   onOpenSketchStudio: (lead: LeadItem) => void;
   onNotify: (msg: string, tone?: "success" | "error") => void;
@@ -50,6 +52,7 @@ export function LeadDetailDrawer({
   sellers,
   onClose,
   onRefresh,
+  onOptimisticContact,
   onOpenCloseSale,
   onOpenSketchStudio,
   onNotify,
@@ -63,6 +66,8 @@ export function LeadDetailDrawer({
   const [busyAction, setBusyAction] = useState<string | null>(null);
   const [copiedPhone, setCopiedPhone] = useState(false);
   const [transferUserId, setTransferUserId] = useState<string>("");
+  const lastInitializedLeadIdRef = useRef<string | null>(null);
+  const lastTimeZoneRef = useRef<string>(timeZone);
 
   const firstMessageScript = useMemo(
     () => scripts.find((s) => s.category === "PRIMEIRA_MENSAGEM") ?? null,
@@ -106,7 +111,42 @@ export function LeadDetailDrawer({
   };
 
   useEffect(() => {
-    if (!lead) return;
+    if (!lead) {
+      lastInitializedLeadIdRef.current = null;
+      return;
+    }
+
+    const leadChanged = lastInitializedLeadIdRef.current !== lead.id;
+    const tzChanged = lastTimeZoneRef.current !== timeZone;
+
+    // Só reinicializa o formulário quando abrir OUTRO lead (evita perder estado/re-renderizar ao voltar do WhatsApp)
+    if (!leadChanged) {
+      if (tzChanged) {
+        lastTimeZoneRef.current = timeZone;
+        if (messageStage === "first") {
+          const greetingInfo = getGreetingByTimezone(timeZone);
+          if (firstMessageScript) {
+            setMessageText(
+              interpolateScript(firstMessageScript.content, {
+                empresa: lead.companyName,
+                nicho: lead.niche,
+                cidade: lead.city,
+                vendedor: user.name,
+                dificuldade: lead.difficultiesList[0] || "presença digital limitada",
+                saudacao: greetingInfo.greeting,
+              })
+            );
+          } else {
+            setMessageText(greetingInfo.firstMessage);
+          }
+        }
+      }
+      return;
+    }
+
+    lastInitializedLeadIdRef.current = lead.id;
+    lastTimeZoneRef.current = timeZone;
+
     setNotes(lead.notes || "");
     setTransferUserId(lead.assignedToId || "");
 
@@ -156,7 +196,7 @@ export function LeadDetailDrawer({
         );
       }
     }
-  }, [firstMessageScript, followUpScripts, lead, timeZone, user.name]);
+  }, [firstMessageScript, followUpScripts, lead, messageStage, timeZone, user.name]);
 
   const hoursLeftBeforeExpire = useMemo(() => {
     if (!lead || lead.status !== "EM_ATENDIMENTO" || lead.contactedAt || !lead.assignedAt) {
@@ -256,13 +296,44 @@ export function LeadDetailDrawer({
     }
   };
 
+  const openWhatsAppSynchronously = (phone: string, text: string) => {
+    const isMobile =
+      typeof navigator !== "undefined" && /iPhone|iPad|iPod|Android/i.test(navigator.userAgent);
+
+    if (isMobile) {
+      // No celular / PWA (iPhone e Android), abre diretamente o app nativo do WhatsApp
+      // sem abrir overlay do Safari e sem descarregar/recarregar a aba do aplicativo.
+      const deepLink = buildWhatsAppDeepLink(phone, text);
+      const anchor = document.createElement("a");
+      anchor.href = deepLink;
+      anchor.rel = "noopener noreferrer";
+      anchor.style.display = "none";
+      document.body.appendChild(anchor);
+      anchor.click();
+      document.body.removeChild(anchor);
+      return;
+    }
+
+    const webUrl = buildWhatsAppUrl(phone, text);
+    window.open(webUrl, "_blank", "noopener,noreferrer");
+  };
+
   const handleClaimAndWhatsApp = async () => {
+    // 1. Abre o WhatsApp de forma síncrona (mantém o gesto do usuário no iOS/Android e evita bloqueio/reload)
+    openWhatsAppSynchronously(lead.phone, messageText);
+
+    // 2. Atualiza o estado localmente sem recarregar a lista inteira nem fechar a gaveta
+    if (isAvailable || canManage) {
+      onOptimisticContact?.(lead.id, isAvailable);
+    }
+
     setBusyAction("whatsapp");
     try {
       if (isAvailable) {
         const res = await fetch(`/api/leads/${lead.id}/claim`, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
+          keepalive: true,
           body: JSON.stringify({ markContacted: true }),
         });
         const data = (await res.json()) as { error?: string };
@@ -275,6 +346,7 @@ export function LeadDetailDrawer({
         const res = await fetch(`/api/leads/${lead.id}`, {
           method: "PATCH",
           headers: { "Content-Type": "application/json" },
+          keepalive: true,
           body: JSON.stringify({ markContacted: true }),
         });
         if (!res.ok) {
@@ -284,12 +356,9 @@ export function LeadDetailDrawer({
         }
       }
 
-      const url = buildWhatsAppUrl(lead.phone, messageText);
-      window.open(url, "_blank", "noopener,noreferrer");
       onNotify("Lead marcado como CONTATADO e WhatsApp aberto.");
-      await onRefresh();
     } catch {
-      onNotify("Erro de conexão ao processar atendimento.", "error");
+      // Silencioso se o navegador pausou a rede ao trocar para o WhatsApp (keepalive garante envio)
     } finally {
       setBusyAction(null);
     }

@@ -72,6 +72,29 @@ const EMPTY_KPIS: WorkspaceKpis = {
   monthRevenuePending: 0,
 };
 
+type WorkspaceSessionSnapshot = {
+  version: 1;
+  activeNav: NavSection;
+  selectedState: string;
+  selectedCities: string[];
+  selectedNiche: string;
+  difficultyTab: "all" | "no_site" | "old_site" | "no_whatsapp";
+  mineFilter: "all" | "pending_contact" | "contacted" | "negotiation" | "closed_lost";
+  searchQuery: string;
+  debouncedQuery: string;
+  selectedLeadId: string | null;
+  leads: LeadItem[];
+  kpis: WorkspaceKpis;
+  locations: Array<{ state: string; city: string }>;
+  niches: string[];
+  scripts: ScriptItem[];
+  aiStatus: AiConfigStatus | null;
+  sales: SaleItem[];
+  salesSummary: SalesSummary | null;
+  leadsQueryKey: string;
+  scrollY: number;
+};
+
 export function WorkspaceShell({ initialUser, initialRateLimit }: WorkspaceShellProps) {
   const router = useRouter();
   const [user] = useState<CurrentUser>(initialUser);
@@ -138,6 +161,13 @@ export function WorkspaceShell({ initialUser, initialRateLimit }: WorkspaceShell
 
   const cityPopoverRef = useRef<HTMLDivElement | null>(null);
   const searchInputRef = useRef<HTMLInputElement | null>(null);
+  const sessionStorageKey = `wow_workspace_session_v1:${user.id}`;
+  const [sessionReady, setSessionReady] = useState(false);
+  const hasLoadedLeadsOnceRef = useRef(false);
+  const lastFetchedLeadsKeyRef = useRef<string | null>(null);
+  const restoredScriptsRef = useRef(false);
+  const restoredAiStatusRef = useRef(false);
+  const latestSnapshotRef = useRef<WorkspaceSessionSnapshot | null>(null);
 
   const notify = useCallback((msg: string, tone: "success" | "error" = "success") => {
     setToast({ msg, tone });
@@ -208,7 +238,85 @@ export function WorkspaceShell({ initialUser, initialRateLimit }: WorkspaceShell
     };
   }, []);
 
-  const hasLoadedLeadsOnceRef = useRef(false);
+  const currentLeadsQueryKey = useMemo(() => {
+    const scope =
+      activeNav === "mine"
+        ? "mine"
+        : activeNav === "free"
+          ? "free"
+          : activeNav === "regional"
+            ? "regional"
+            : "all";
+    return JSON.stringify({
+      scope,
+      state: selectedState,
+      cities: selectedCities,
+      niche: selectedNiche,
+      difficulty:
+        activeNav === "regional" || activeNav === "free" ? difficultyTab : "all",
+      q: debouncedQuery,
+    });
+  }, [activeNav, debouncedQuery, difficultyTab, selectedCities, selectedNiche, selectedState]);
+
+  // Restaura o estado da sessão atual (sobrevive à troca para o WhatsApp no iOS/Android;
+  // limpa automaticamente quando o usuário fecha a guia/app e abre novamente).
+  useEffect(() => {
+    try {
+      const raw = window.sessionStorage.getItem(sessionStorageKey);
+      if (raw) {
+        const snap = JSON.parse(raw) as Partial<WorkspaceSessionSnapshot>;
+        if (snap && snap.version === 1 && Array.isArray(snap.leads)) {
+          if (snap.activeNav) setActiveNav(snap.activeNav);
+          if (typeof snap.selectedState === "string") setSelectedState(snap.selectedState);
+          if (Array.isArray(snap.selectedCities)) setSelectedCities(snap.selectedCities);
+          if (typeof snap.selectedNiche === "string") setSelectedNiche(snap.selectedNiche);
+          if (snap.difficultyTab) setDifficultyTab(snap.difficultyTab);
+          if (snap.mineFilter) setMineFilter(snap.mineFilter);
+          if (typeof snap.searchQuery === "string") setSearchQuery(snap.searchQuery);
+          if (typeof snap.debouncedQuery === "string") setDebouncedQuery(snap.debouncedQuery);
+          if (typeof snap.selectedLeadId === "string" || snap.selectedLeadId === null) {
+            setSelectedLeadId(snap.selectedLeadId);
+          }
+
+          setLeads(snap.leads);
+          if (snap.kpis) setKpis(snap.kpis);
+          if (Array.isArray(snap.locations)) setLocations(snap.locations);
+          if (Array.isArray(snap.niches)) setNiches(snap.niches);
+
+          if (Array.isArray(snap.scripts) && snap.scripts.length > 0) {
+            setScripts(snap.scripts);
+            restoredScriptsRef.current = true;
+          }
+          if (snap.aiStatus) {
+            setAiStatus(snap.aiStatus);
+            restoredAiStatusRef.current = true;
+          }
+          if (Array.isArray(snap.sales) && snap.sales.length > 0) {
+            setSales(snap.sales);
+          }
+          if (snap.salesSummary) {
+            setSalesSummary(snap.salesSummary);
+          }
+
+          hasLoadedLeadsOnceRef.current = true;
+          lastFetchedLeadsKeyRef.current =
+            typeof snap.leadsQueryKey === "string" ? snap.leadsQueryKey : null;
+          setLeadsLoading(false);
+
+          if (typeof snap.scrollY === "number" && snap.scrollY > 0) {
+            const targetY = snap.scrollY;
+            window.requestAnimationFrame(() => {
+              window.scrollTo(0, targetY);
+            });
+          }
+        }
+      }
+    } catch {
+      // ignora erro de parse ou restrição de storage
+    } finally {
+      setSessionReady(true);
+    }
+  }, [sessionStorageKey]);
 
   const fetchLeads = useCallback(async () => {
     if (!hasLoadedLeadsOnceRef.current) {
@@ -251,6 +359,7 @@ export function WorkspaceShell({ initialUser, initialRateLimit }: WorkspaceShell
       };
 
       hasLoadedLeadsOnceRef.current = true;
+      lastFetchedLeadsKeyRef.current = currentLeadsQueryKey;
       setLeads(data.leads);
       setKpis(data.kpis);
       setLocations(data.facets.locations);
@@ -260,6 +369,7 @@ export function WorkspaceShell({ initialUser, initialRateLimit }: WorkspaceShell
     }
   }, [
     activeNav,
+    currentLeadsQueryKey,
     debouncedQuery,
     difficultyTab,
     router,
@@ -349,21 +459,121 @@ export function WorkspaceShell({ initialUser, initialRateLimit }: WorkspaceShell
     fetchScripts,
   ]);
 
-  // Carga inicial leve em paralelo (scripts + status IA; abas pesadas sob demanda)
+  // Carga inicial leve em paralelo (pula se já restaurado do sessionStorage na mesma sessão)
   useEffect(() => {
-    void Promise.all([fetchScripts(), fetchAiStatus()]);
-  }, [fetchAiStatus, fetchScripts]);
+    if (!sessionReady) return;
+    const tasks: Array<Promise<void>> = [];
+    if (!restoredScriptsRef.current) tasks.push(fetchScripts());
+    if (!restoredAiStatusRef.current) tasks.push(fetchAiStatus());
+    if (tasks.length > 0) {
+      void Promise.all(tasks);
+    }
+  }, [fetchAiStatus, fetchScripts, sessionReady]);
 
   useEffect(() => {
-    if (
+    if (!sessionReady) return;
+    const isLeadTab =
       activeNav === "regional" ||
       activeNav === "free" ||
       activeNav === "mine" ||
-      !hasLoadedLeadsOnceRef.current
+      !hasLoadedLeadsOnceRef.current;
+
+    if (!isLeadTab) return;
+
+    // Se os dados desta combinação exata de filtros já estão carregados na sessão, não refaz fetch
+    if (
+      hasLoadedLeadsOnceRef.current &&
+      lastFetchedLeadsKeyRef.current === currentLeadsQueryKey
     ) {
-      void fetchLeads();
+      return;
     }
-  }, [activeNav, fetchLeads]);
+
+    void fetchLeads();
+  }, [activeNav, currentLeadsQueryKey, fetchLeads, sessionReady]);
+
+  // Mantém snapshot da sessão atualizado no sessionStorage (persiste ao ir para o WhatsApp e voltar)
+  useEffect(() => {
+    if (!sessionReady || !hasLoadedLeadsOnceRef.current) return;
+    const snapshot: WorkspaceSessionSnapshot = {
+      version: 1,
+      activeNav,
+      selectedState,
+      selectedCities,
+      selectedNiche,
+      difficultyTab,
+      mineFilter,
+      searchQuery,
+      debouncedQuery,
+      selectedLeadId,
+      leads,
+      kpis,
+      locations,
+      niches,
+      scripts,
+      aiStatus,
+      sales,
+      salesSummary,
+      leadsQueryKey: lastFetchedLeadsKeyRef.current ?? currentLeadsQueryKey,
+      scrollY: typeof window !== "undefined" ? window.scrollY : 0,
+    };
+    latestSnapshotRef.current = snapshot;
+    try {
+      window.sessionStorage.setItem(sessionStorageKey, JSON.stringify(snapshot));
+    } catch {
+      // ignora se cota do storage exceder
+    }
+  }, [
+    activeNav,
+    aiStatus,
+    currentLeadsQueryKey,
+    debouncedQuery,
+    difficultyTab,
+    kpis,
+    leads,
+    locations,
+    mineFilter,
+    niches,
+    sales,
+    salesSummary,
+    scripts,
+    searchQuery,
+    selectedCities,
+    selectedLeadId,
+    selectedNiche,
+    selectedState,
+    sessionReady,
+    sessionStorageKey,
+  ]);
+
+  // Salva a posição exata de rolagem no momento em que o usuário sai para o WhatsApp
+  useEffect(() => {
+    const persistScroll = () => {
+      if (!latestSnapshotRef.current) return;
+      try {
+        const updated: WorkspaceSessionSnapshot = {
+          ...latestSnapshotRef.current,
+          scrollY: window.scrollY,
+        };
+        latestSnapshotRef.current = updated;
+        window.sessionStorage.setItem(sessionStorageKey, JSON.stringify(updated));
+      } catch {
+        // ignora
+      }
+    };
+
+    const onVisibilityChange = () => {
+      if (document.visibilityState === "hidden") {
+        persistScroll();
+      }
+    };
+
+    window.addEventListener("pagehide", persistScroll);
+    document.addEventListener("visibilitychange", onVisibilityChange);
+    return () => {
+      window.removeEventListener("pagehide", persistScroll);
+      document.removeEventListener("visibilitychange", onVisibilityChange);
+    };
+  }, [sessionStorageKey]);
 
   useEffect(() => {
     if (
@@ -550,7 +760,49 @@ export function WorkspaceShell({ initialUser, initialRateLimit }: WorkspaceShell
     }
   };
 
+  const handleOptimisticContact = useCallback(
+    (leadId: string, wasAvailable: boolean) => {
+      const nowIso = new Date().toISOString();
+      const currentTarget = leads.find((item) => item.id === leadId);
+      const isFirstContact = Boolean(currentTarget && !currentTarget.contactedAt);
+
+      setLeads((prev) =>
+        prev.map((item) => {
+          if (item.id !== leadId) return item;
+          return {
+            ...item,
+            status:
+              item.status === "DISPONIVEL" || item.status === "EM_ATENDIMENTO"
+                ? "CONTATADO"
+                : item.status,
+            contactedAt: item.contactedAt ?? nowIso,
+            assignedToId: wasAvailable ? user.id : item.assignedToId,
+            assignedAt: wasAvailable ? nowIso : item.assignedAt,
+            assignedTo: wasAvailable
+              ? { id: user.id, name: user.name, role: user.role }
+              : item.assignedTo,
+          };
+        })
+      );
+
+      setKpis((prev) => ({
+        ...prev,
+        freeLeadsCount: wasAvailable ? Math.max(0, prev.freeLeadsCount - 1) : prev.freeLeadsCount,
+        myActiveCount: wasAvailable ? prev.myActiveCount + 1 : prev.myActiveCount,
+        contactedTodayCount: isFirstContact
+          ? prev.contactedTodayCount + 1
+          : prev.contactedTodayCount,
+      }));
+    },
+    [leads, user.id, user.name, user.role]
+  );
+
   const handleLogout = async () => {
+    try {
+      window.sessionStorage.removeItem(sessionStorageKey);
+    } catch {
+      // ignora
+    }
     await fetch("/api/auth/logout", { method: "POST" });
     router.replace("/login");
     router.refresh();
@@ -1138,6 +1390,7 @@ export function WorkspaceShell({ initialUser, initialRateLimit }: WorkspaceShell
             sellers={adminUsers}
             onClose={() => setSelectedLeadId(null)}
             onRefresh={refreshAll}
+            onOptimisticContact={handleOptimisticContact}
             onOpenCloseSale={(lead) => setClosingSaleLead(lead)}
             onOpenSketchStudio={(lead) => {
               setSketchTargetLead(lead);

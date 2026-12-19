@@ -164,6 +164,12 @@ export function buildWhatsAppUrl(phone: string, message: string): string {
   return `https://wa.me/${normalized}?text=${encodeURIComponent(message)}`;
 }
 
+export function buildWhatsAppDeepLink(phone: string, message: string): string {
+  const digits = phone.replace(/\D/g, "");
+  const normalized = digits.startsWith("55") && digits.length >= 12 ? digits : `55${digits}`;
+  return `whatsapp://send?phone=${normalized}&text=${encodeURIComponent(message)}`;
+}
+
 export function formatBRL(value: number): string {
   return new Intl.NumberFormat("pt-BR", {
     style: "currency",
