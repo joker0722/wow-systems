@@ -12,6 +12,7 @@ const placesProspectSchema = z.object({
   niche: z.string().trim().min(2).max(80),
   count: z.number().int().min(1).max(25).default(20),
   onlyWithoutSite: z.boolean().optional().default(false),
+  onlyWhatsApp: z.boolean().optional().default(false),
 });
 
 export async function POST(request: NextRequest) {

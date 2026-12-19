@@ -1,5 +1,6 @@
 import crypto from "node:crypto";
 import { prisma } from "@/lib/prisma";
+import { classifyBrazilianPhone } from "@/lib/constants";
 import {
   isValidHexColor,
   normalizePhoneDigits,
@@ -440,6 +441,7 @@ export async function prospectLeadsWithGemini(input: {
   niche: string;
   count: number;
   criteria?: string;
+  onlyWhatsApp?: boolean;
 }): Promise<DiscoveredLeadCandidate[]> {
   const safeCount = Math.min(25, Math.max(1, Math.floor(input.count)));
   const normalizedCities = Array.from(
@@ -456,30 +458,35 @@ export async function prospectLeadsWithGemini(input: {
       ? `nas cidades de ${normalizedCities.join(", ")} (${input.state})`
       : `em ${primaryCity} - ${input.state}`;
 
+  const whatsappRule = input.onlyWhatsApp
+    ? "OBRIGATÓRIO: retorne APENAS empresas que possuam número público de CELULAR / WHATSAPP (11 dígitos com DDD + 9 na frente, ex: 19992334455). NÃO retorne telefones fixos de 8 dígitos (como 3467-4433)."
+    : "PRIORIDADE MÁXIMA DE TELEFONE: priorize fortemente empresas que tenham número público de CELULAR / WHATSAPP (11 dígitos com DDD + 9 na frente, ex: 19992334455). Evite telefones fixos (8 dígitos, ex: 3467-4433) sempre que existir número de celular/WhatsApp público no Google, Instagram ou Maps.";
+
   const systemInstruction = `Você é um pesquisador comercial B2B da agência WOW Systems especializado em prospecção regional no Brasil.
 Sua tarefa é buscar empresas reais ${citiesLabel} do nicho "${input.niche}" que sejam boas candidatas para criação ou modernização de sites.
+${whatsappRule}
 Retorne EXCLUSIVAMENTE um array JSON válido (sem comentários, sem texto extra) com até ${safeCount} objetos neste formato exato:
 [
   {
     "companyName": "Nome da empresa",
     "niche": "${input.niche}",
-    "phone": "apenas dígitos com DDD, ex: 19991234567",
+    "phone": "apenas dígitos com DDD, priorizando celular/WhatsApp 11 dígitos ex: 19991234567",
     "city": "Nome exato de uma das cidades pesquisadas",
     "state": "${input.state}",
     "address": "Endereço completo ou null",
     "googleMapsUrl": "https://maps.google.com/?q=...",
     "websiteUrl": "https://... ou null se não possuir site",
-    "difficulties": ["Não possui site", "Sem WhatsApp"],
+    "difficulties": ["Não possui site", "Site Antigo / Lento"],
     "notes": "Breve diagnóstico comercial de 1 frase"
   }
 ]
-Use apenas dificuldades dentre: "Não possui site", "Site Antigo / Lento", "Sem Presença no Google", "Sem WhatsApp".
+Use dificuldades dentre: "Não possui site", "Site Antigo / Lento", "Sem Presença no Google", "Telefone Fixo (Sem WhatsApp)", "Sem WhatsApp".
 Distribua os resultados entre as cidades solicitadas quando houver mais de uma cidade.
 Nunca invente telefones falsos se encontrar o telefone público real na busca; se não encontrar telefone público, use "" (string vazia) para o usuário revisar.`;
 
-  const userPrompt = `Pesquise empresas do segmento "${input.niche}" localizadas ${citiesLabel} (Brasil).
+  const userPrompt = `Pesquise empresas do segmento "${input.niche}" localizadas ${citiesLabel} (Brasil), PRIORIZANDO contatos com WhatsApp / celular (9 dígitos após DDD).
 Quantidade desejada: ${safeCount}.
-Critério adicional do vendedor: ${input.criteria?.trim() || "Priorizar empresas locais sem site próprio, com site desatualizado ou sem botão direto de WhatsApp."}.
+Critério adicional do vendedor: ${input.criteria?.trim() || "Priorizar empresas locais com número de WhatsApp/celular ativo e sem site próprio ou com site desatualizado."}.
 Retorne somente o JSON array.`;
 
   const rawText = await callGeminiApi({
@@ -523,9 +530,21 @@ Retorne somente o JSON array.`;
           .slice(0, 5)
       : [];
 
+    const phoneInfo = classifyBrazilianPhone(phone);
+    if (input.onlyWhatsApp && phoneInfo.type !== "MOBILE") {
+      continue;
+    }
+
+    const cleanedDiffs = rawDiffs.filter(
+      (d) => !(phoneInfo.type === "MOBILE" && /fixo|sem whatsapp/i.test(d))
+    );
+    if (phoneInfo.type === "LANDLINE" && !cleanedDiffs.some((d) => /fixo|whatsapp/i.test(d))) {
+      cleanedDiffs.push("Telefone Fixo (Sem WhatsApp)");
+    }
+
     const difficulties =
-      rawDiffs.length > 0
-        ? rawDiffs
+      cleanedDiffs.length > 0
+        ? cleanedDiffs
         : websiteUrl
           ? ["Site Antigo / Lento"]
           : ["Não possui site"];
@@ -546,6 +565,15 @@ Retorne somente o JSON array.`;
       notes,
     });
   }
+
+  // Ordena sempre celulares/WhatsApp no topo, depois fixos, depois sem telefone
+  results.sort((a, b) => {
+    const rank = (p: string) => {
+      const t = classifyBrazilianPhone(p).type;
+      return t === "MOBILE" ? 2 : t === "LANDLINE" ? 1 : 0;
+    };
+    return rank(b.phone) - rank(a.phone);
+  });
 
   return results;
 }

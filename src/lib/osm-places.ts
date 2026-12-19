@@ -201,6 +201,7 @@ export async function searchOsmRealLeads(params: {
   niche: string;
   count: number;
   onlyWithoutSite?: boolean;
+  onlyWhatsApp?: boolean;
   excludeNames?: string[];
 }): Promise<DiscoveredLeadCandidate[]> {
   const targetCount = Math.min(100, Math.max(1, params.count));
@@ -227,7 +228,7 @@ export async function searchOsmRealLeads(params: {
       )
       .join("");
 
-    const query = `[out:json][timeout:18];(${clauses});out center tags 220;`;
+    const query = `[out:json][timeout:18];(${clauses});out center tags 260;`;
     const elements = await runOverpassQuery(query);
 
     for (const el of elements) {
@@ -255,8 +256,12 @@ export async function searchOsmRealLeads(params: {
         "";
       const digits = normalizePhoneDigits(rawPhone);
       const phoneInfo = classifyBrazilianPhone(digits);
+      const hasExplicitWhatsApp = Boolean(tags["contact:whatsapp"]);
+      const isWhatsAppMobile = phoneInfo.type === "MOBILE" || hasExplicitWhatsApp;
+      if (params.onlyWhatsApp && !isWhatsAppMobile) continue;
+
       const hasPhone = phoneInfo.type !== "NONE";
-      const phoneRank = phoneInfo.type === "MOBILE" ? 2 : phoneInfo.type === "LANDLINE" ? 1 : 0;
+      const phoneRank = isWhatsAppMobile ? 2 : phoneInfo.type === "LANDLINE" ? 1 : 0;
 
       const dedupeKey = `${companyName.toLowerCase()}|${city.toLowerCase()}`;
       if (seen.has(dedupeKey)) continue;

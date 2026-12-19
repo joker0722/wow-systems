@@ -18,6 +18,7 @@ const prospectSchema = z
     niche: z.string().trim().min(2, "Informe o nicho.").max(80),
     count: z.number().int().min(1).max(25).default(20),
     criteria: z.string().trim().max(300).optional(),
+    onlyWhatsApp: z.boolean().optional().default(false),
     excludeNames: z.array(z.string().trim().max(140)).max(150).optional().default([]),
   })
   .refine((data) => Boolean(data.city || (data.cities && data.cities.length > 0)), {

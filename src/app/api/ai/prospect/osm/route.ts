@@ -12,6 +12,7 @@ const osmProspectSchema = z.object({
   niche: z.string().trim().min(2).max(80),
   count: z.number().int().min(1).max(100).default(20),
   onlyWithoutSite: z.boolean().optional().default(false),
+  onlyWhatsApp: z.boolean().optional().default(false),
   excludeNames: z.array(z.string().trim().max(140)).max(150).optional().default([]),
 });
 

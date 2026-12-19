@@ -45,6 +45,7 @@ export async function searchGooglePlacesLeads(params: {
   niche: string;
   count: number;
   onlyWithoutSite?: boolean;
+  onlyWhatsApp?: boolean;
 }): Promise<DiscoveredLeadCandidate[]> {
   const { apiKey } = await getGooglePlacesConfig();
   if (!apiKey) {
@@ -112,6 +113,7 @@ export async function searchGooglePlacesLeads(params: {
         difficulties.push("Site Antigo / Lento");
       }
       const phoneInfo = classifyBrazilianPhone(phone);
+      if (params.onlyWhatsApp && phoneInfo.type !== "MOBILE") continue;
       if (phoneInfo.type === "LANDLINE") {
         difficulties.push("Telefone Fixo (Sem WhatsApp)");
       } else if (phoneInfo.type === "NONE") {
@@ -146,6 +148,14 @@ export async function searchGooglePlacesLeads(params: {
       });
     }
   }
+
+  results.sort((a, b) => {
+    const rank = (p: string) => {
+      const t = classifyBrazilianPhone(p).type;
+      return t === "MOBILE" ? 2 : t === "LANDLINE" ? 1 : 0;
+    };
+    return rank(b.phone) - rank(a.phone);
+  });
 
   return results;
 }

@@ -108,6 +108,7 @@ export function AiCenterView({
     "combined" | "gemini" | "osm" | "places"
   >("combined");
   const [onlyWithoutSite, setOnlyWithoutSite] = useState(false);
+  const [onlyWhatsApp, setOnlyWhatsApp] = useState(false);
   const [searching, setSearching] = useState(false);
   const [batchProgress, setBatchProgress] = useState<{
     collected: number;
@@ -296,6 +297,7 @@ export function AiCenterView({
                 count: thisBatchCount,
                 criteria: criteria.trim() || undefined,
                 onlyWithoutSite,
+                onlyWhatsApp,
                 excludeNames,
               }
             : prospectSource === "osm"
@@ -305,6 +307,7 @@ export function AiCenterView({
                   niche,
                   count: thisBatchCount,
                   onlyWithoutSite,
+                  onlyWhatsApp,
                   excludeNames,
                 }
               : prospectSource === "places"
@@ -314,6 +317,7 @@ export function AiCenterView({
                     niche,
                     count: thisBatchCount,
                     onlyWithoutSite,
+                    onlyWhatsApp,
                   }
                 : {
                     state: stateUf,
@@ -321,6 +325,7 @@ export function AiCenterView({
                     niche,
                     count: thisBatchCount,
                     criteria: criteria.trim() || undefined,
+                    onlyWhatsApp,
                     excludeNames,
                   };
 
@@ -373,6 +378,15 @@ export function AiCenterView({
           totalOsm += data.stats.osmCount;
           totalGemini += data.stats.geminiCount;
         }
+
+        // Mantém celulares/WhatsApp sempre ordenados no topo da lista ao vivo
+        collected.sort((a, b) => {
+          const rank = (p: string) => {
+            const t = classifyBrazilianPhone(p).type;
+            return t === "MOBILE" ? 2 : t === "LANDLINE" ? 1 : 0;
+          };
+          return rank(b.phone) - rank(a.phone);
+        });
 
         // Atualiza lista ao vivo conforme cada lote chega
         setCandidates([...collected]);
@@ -641,8 +655,17 @@ export function AiCenterView({
               </div>
             </div>
 
-            {prospectSource !== "gemini" && (
-              <div className="flex flex-wrap items-center gap-3">
+            <div className="flex flex-wrap items-center gap-3">
+              <label className="inline-flex cursor-pointer items-center gap-1.5 text-xs font-medium text-emerald-brand">
+                <input
+                  type="checkbox"
+                  checked={onlyWhatsApp}
+                  onChange={(e) => setOnlyWhatsApp(e.target.checked)}
+                  className="h-3.5 w-3.5 accent-emerald-brand"
+                />
+                Somente WhatsApp (celular)
+              </label>
+              {prospectSource !== "gemini" && (
                 <label className="inline-flex cursor-pointer items-center gap-1.5 text-xs text-ink-secondary">
                   <input
                     type="checkbox"
@@ -652,17 +675,17 @@ export function AiCenterView({
                   />
                   Somente empresas sem site
                 </label>
-                {prospectSource === "places" && !aiStatus?.placesConfigured && user.role === "ADMIN" && (
-                  <button
-                    type="button"
-                    onClick={onGoToAdminAi}
-                    className="text-xs font-semibold text-crimson hover:underline"
-                  >
-                    Configurar chave Places
-                  </button>
-                )}
-              </div>
-            )}
+              )}
+              {prospectSource === "places" && !aiStatus?.placesConfigured && user.role === "ADMIN" && (
+                <button
+                  type="button"
+                  onClick={onGoToAdminAi}
+                  className="text-xs font-semibold text-crimson hover:underline"
+                >
+                  Configurar chave Places
+                </button>
+              )}
+            </div>
           </div>
 
           <form
@@ -954,7 +977,10 @@ export function AiCenterView({
                     Empresas encontradas ({candidates.length})
                   </h2>
                   <p className="text-xs text-ink-muted">
-                    Revise a seleção abaixo e envie para a fila livre do CRM.
+                    {candidates.filter((c) => classifyBrazilianPhone(c.phone).type === "MOBILE").length}{" "}
+                    WhatsApp ·{" "}
+                    {candidates.filter((c) => classifyBrazilianPhone(c.phone).type === "LANDLINE").length}{" "}
+                    Fixo — contatos de WhatsApp priorizados no topo.
                   </p>
                 </div>
                 <button

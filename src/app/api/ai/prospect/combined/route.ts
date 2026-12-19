@@ -16,6 +16,7 @@ const combinedSchema = z.object({
   count: z.number().int().min(1).max(25).default(20),
   criteria: z.string().trim().max(300).optional(),
   onlyWithoutSite: z.boolean().optional().default(false),
+  onlyWhatsApp: z.boolean().optional().default(false),
   excludeNames: z.array(z.string().trim().max(140)).max(150).optional().default([]),
 });
 
@@ -63,14 +64,23 @@ export async function POST(request: NextRequest) {
     );
   }
 
-  const { state, cities, niche, count, criteria, onlyWithoutSite, excludeNames } = parsed.data;
+  const {
+    state,
+    cities,
+    niche,
+    count,
+    criteria,
+    onlyWithoutSite,
+    onlyWhatsApp,
+    excludeNames,
+  } = parsed.data;
   const perSourceTarget = Math.min(25, Math.max(8, Math.ceil(count * 0.7)));
   const excludeHint =
     excludeNames.length > 0
       ? ` NÃO repita nenhuma destas empresas já listadas: ${excludeNames.slice(-30).join(", ")}.`
       : "";
 
-  // Executa OpenStreetMap (Mapa Real) e Gemini IA em paralelo
+  // Executa OpenStreetMap (Mapa Real) e Gemini IA em paralelo priorizando WhatsApp
   const [osmRes, geminiRes] = await Promise.allSettled([
     searchOsmRealLeads({
       state,
@@ -78,6 +88,7 @@ export async function POST(request: NextRequest) {
       niche,
       count: perSourceTarget,
       onlyWithoutSite,
+      onlyWhatsApp,
       excludeNames,
     }),
     prospectLeadsWithGemini({
@@ -85,6 +96,7 @@ export async function POST(request: NextRequest) {
       cities,
       niche,
       count: perSourceTarget,
+      onlyWhatsApp,
       criteria: `${
         onlyWithoutSite
           ? `${criteria ? `${criteria}. ` : ""}Priorizar empresas sem site próprio.`
