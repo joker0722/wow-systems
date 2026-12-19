@@ -102,7 +102,7 @@ export function AiCenterView({
   const [niche, setNiche] = useState("Restaurante");
   const [count, setCount] = useState(20);
   const [criteria, setCriteria] = useState("");
-  const [prospectSource, setProspectSource] = useState<"gemini" | "places">("gemini");
+  const [prospectSource, setProspectSource] = useState<"gemini" | "osm" | "places">("gemini");
   const [onlyWithoutSite, setOnlyWithoutSite] = useState(false);
   const [searching, setSearching] = useState(false);
   const [candidates, setCandidates] = useState<DiscoveredLeadCandidate[]>([]);
@@ -205,23 +205,35 @@ export function AiCenterView({
     setSelectedIndices([]);
     try {
       const endpoint =
-        prospectSource === "places" ? "/api/ai/prospect/places" : "/api/ai/prospect";
+        prospectSource === "osm"
+          ? "/api/ai/prospect/osm"
+          : prospectSource === "places"
+            ? "/api/ai/prospect/places"
+            : "/api/ai/prospect";
       const payload =
-        prospectSource === "places"
+        prospectSource === "osm"
           ? {
               state: stateUf,
-              cities: selectedCities.slice(0, 6),
+              cities: selectedCities.slice(0, 4),
               niche,
               count,
               onlyWithoutSite,
             }
-          : {
-              state: stateUf,
-              cities: selectedCities,
-              niche,
-              count,
-              criteria: criteria.trim() || undefined,
-            };
+          : prospectSource === "places"
+            ? {
+                state: stateUf,
+                cities: selectedCities.slice(0, 6),
+                niche,
+                count,
+                onlyWithoutSite,
+              }
+            : {
+                state: stateUf,
+                cities: selectedCities,
+                niche,
+                count,
+                criteria: criteria.trim() || undefined,
+              };
 
       const res = await fetch(endpoint, {
         method: "POST",
@@ -235,9 +247,11 @@ export function AiCenterView({
       if (!res.ok || !data.candidates) {
         onNotify(
           data.error ||
-            (prospectSource === "places"
-              ? "Não foi possível consultar a Google Places API."
-              : "Não foi possível buscar leads com o Gemini."),
+            (prospectSource === "osm"
+              ? "Não foi possível buscar no OpenStreetMap."
+              : prospectSource === "places"
+                ? "Não foi possível consultar a Google Places API."
+                : "Não foi possível buscar leads com o Gemini."),
           "error"
         );
         return;
@@ -246,7 +260,11 @@ export function AiCenterView({
       setSelectedIndices(data.candidates.map((_, idx) => idx));
       onNotify(
         `${data.candidates.length} empresas encontradas via ${
-          prospectSource === "places" ? "Google Maps Real" : "Gemini IA"
+          prospectSource === "osm"
+            ? "Mapa Real (OpenStreetMap Grátis)"
+            : prospectSource === "places"
+              ? "Google Maps Real"
+              : "Gemini IA"
         }.`
       );
     } catch {
@@ -423,9 +441,9 @@ export function AiCenterView({
       {tab === "prospect" && (
         <div className="space-y-5">
           <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-subtle bg-surface px-4 py-2.5">
-            <div className="flex items-center gap-1.5">
+            <div className="flex flex-wrap items-center gap-1.5">
               <span className="text-xs font-medium text-ink-secondary">Fonte da busca:</span>
-              <div className="flex items-center gap-1 rounded-lg border border-subtle bg-canvas p-0.5">
+              <div className="flex flex-wrap items-center gap-1 rounded-lg border border-subtle bg-canvas p-0.5">
                 <button
                   type="button"
                   onClick={() => setProspectSource("gemini")}
@@ -439,20 +457,31 @@ export function AiCenterView({
                 </button>
                 <button
                   type="button"
-                  onClick={() => setProspectSource("places")}
+                  onClick={() => setProspectSource("osm")}
                   className={`h-7 rounded-md px-2.5 text-[11px] font-semibold transition-colors ${
-                    prospectSource === "places"
+                    prospectSource === "osm"
                       ? "bg-emerald-brand text-on-accent"
                       : "text-ink-secondary hover:text-ink"
                   }`}
                 >
-                  Google Maps Real (Places)
+                  Mapa Real (Grátis · Sem cartão)
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setProspectSource("places")}
+                  className={`h-7 rounded-md px-2.5 text-[11px] font-semibold transition-colors ${
+                    prospectSource === "places"
+                      ? "bg-amber-brand text-on-accent"
+                      : "text-ink-secondary hover:text-ink"
+                  }`}
+                >
+                  Google Places
                 </button>
               </div>
             </div>
 
-            {prospectSource === "places" && (
-              <div className="flex items-center gap-3">
+            {(prospectSource === "osm" || prospectSource === "places") && (
+              <div className="flex flex-wrap items-center gap-3">
                 <label className="inline-flex cursor-pointer items-center gap-1.5 text-xs text-ink-secondary">
                   <input
                     type="checkbox"
@@ -462,7 +491,12 @@ export function AiCenterView({
                   />
                   Somente empresas sem site
                 </label>
-                {!aiStatus?.placesConfigured && user.role === "ADMIN" && (
+                {prospectSource === "osm" && (
+                  <span className="rounded-md bg-emerald-brand/15 px-2 py-0.5 text-[10px] font-semibold text-emerald-brand">
+                    OpenStreetMap · 0 custo · Sem chave
+                  </span>
+                )}
+                {prospectSource === "places" && !aiStatus?.placesConfigured && user.role === "ADMIN" && (
                   <button
                     type="button"
                     onClick={onGoToAdminAi}
