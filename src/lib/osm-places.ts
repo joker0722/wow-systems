@@ -260,7 +260,7 @@ export async function searchOsmRealLeads(params: {
       }
 
       const extraNotes = [
-        "Empresa real via OpenStreetMap (100% gratuito).",
+        "Verificado via Mapa Real (OpenStreetMap).",
         tags["contact:instagram"] ? `Instagram: ${tags["contact:instagram"]}` : null,
         tags.opening_hours ? `Horário: ${tags.opening_hours}` : null,
         !hasPhone ? "Telefone não cadastrado no mapa — clique no Google Maps para ver o número." : null,

@@ -102,7 +102,9 @@ export function AiCenterView({
   const [niche, setNiche] = useState("Restaurante");
   const [count, setCount] = useState(20);
   const [criteria, setCriteria] = useState("");
-  const [prospectSource, setProspectSource] = useState<"gemini" | "osm" | "places">("gemini");
+  const [prospectSource, setProspectSource] = useState<
+    "combined" | "gemini" | "osm" | "places"
+  >("combined");
   const [onlyWithoutSite, setOnlyWithoutSite] = useState(false);
   const [searching, setSearching] = useState(false);
   const [candidates, setCandidates] = useState<DiscoveredLeadCandidate[]>([]);
@@ -205,35 +207,46 @@ export function AiCenterView({
     setSelectedIndices([]);
     try {
       const endpoint =
-        prospectSource === "osm"
-          ? "/api/ai/prospect/osm"
-          : prospectSource === "places"
-            ? "/api/ai/prospect/places"
-            : "/api/ai/prospect";
+        prospectSource === "combined"
+          ? "/api/ai/prospect/combined"
+          : prospectSource === "osm"
+            ? "/api/ai/prospect/osm"
+            : prospectSource === "places"
+              ? "/api/ai/prospect/places"
+              : "/api/ai/prospect";
       const payload =
-        prospectSource === "osm"
+        prospectSource === "combined"
           ? {
               state: stateUf,
-              cities: selectedCities.slice(0, 4),
+              cities: selectedCities,
               niche,
               count,
+              criteria: criteria.trim() || undefined,
               onlyWithoutSite,
             }
-          : prospectSource === "places"
+          : prospectSource === "osm"
             ? {
                 state: stateUf,
-                cities: selectedCities.slice(0, 6),
+                cities: selectedCities.slice(0, 4),
                 niche,
                 count,
                 onlyWithoutSite,
               }
-            : {
-                state: stateUf,
-                cities: selectedCities,
-                niche,
-                count,
-                criteria: criteria.trim() || undefined,
-              };
+            : prospectSource === "places"
+              ? {
+                  state: stateUf,
+                  cities: selectedCities.slice(0, 6),
+                  niche,
+                  count,
+                  onlyWithoutSite,
+                }
+              : {
+                  state: stateUf,
+                  cities: selectedCities,
+                  niche,
+                  count,
+                  criteria: criteria.trim() || undefined,
+                };
 
       const res = await fetch(endpoint, {
         method: "POST",
@@ -242,31 +255,38 @@ export function AiCenterView({
       });
       const data = (await res.json()) as {
         candidates?: DiscoveredLeadCandidate[];
+        stats?: { osmCount: number; geminiCount: number; total: number };
         error?: string;
       };
       if (!res.ok || !data.candidates) {
         onNotify(
           data.error ||
             (prospectSource === "osm"
-              ? "Não foi possível buscar no OpenStreetMap."
+              ? "Não foi possível buscar no Mapa Real."
               : prospectSource === "places"
                 ? "Não foi possível consultar a Google Places API."
-                : "Não foi possível buscar leads com o Gemini."),
+                : "Não foi possível concluir a busca de leads."),
           "error"
         );
         return;
       }
       setCandidates(data.candidates);
       setSelectedIndices(data.candidates.map((_, idx) => idx));
-      onNotify(
-        `${data.candidates.length} empresas encontradas via ${
-          prospectSource === "osm"
-            ? "Mapa Real (OpenStreetMap Grátis)"
-            : prospectSource === "places"
-              ? "Google Maps Real"
-              : "Gemini IA"
-        }.`
-      );
+      if (prospectSource === "combined" && data.stats) {
+        onNotify(
+          `${data.candidates.length} empresas encontradas (${data.stats.osmCount} Mapa Real + ${data.stats.geminiCount} Gemini IA).`
+        );
+      } else {
+        onNotify(
+          `${data.candidates.length} empresas encontradas via ${
+            prospectSource === "osm"
+              ? "Mapa Real"
+              : prospectSource === "places"
+                ? "Google Places"
+                : "Gemini IA"
+          }.`
+        );
+      }
     } catch {
       onNotify("Erro de conexão ao buscar novos leads.", "error");
     } finally {
@@ -446,6 +466,17 @@ export function AiCenterView({
               <div className="flex flex-wrap items-center gap-1 rounded-lg border border-subtle bg-canvas p-0.5">
                 <button
                   type="button"
+                  onClick={() => setProspectSource("combined")}
+                  className={`h-7 rounded-md px-2.5 text-[11px] font-semibold transition-colors ${
+                    prospectSource === "combined"
+                      ? "bg-crimson text-on-accent"
+                      : "text-ink-secondary hover:text-ink"
+                  }`}
+                >
+                  IA + Mapa Real
+                </button>
+                <button
+                  type="button"
                   onClick={() => setProspectSource("gemini")}
                   className={`h-7 rounded-md px-2.5 text-[11px] font-semibold transition-colors ${
                     prospectSource === "gemini"
@@ -464,7 +495,7 @@ export function AiCenterView({
                       : "text-ink-secondary hover:text-ink"
                   }`}
                 >
-                  Mapa Real (Grátis · Sem cartão)
+                  Mapa Real
                 </button>
                 <button
                   type="button"
@@ -480,7 +511,7 @@ export function AiCenterView({
               </div>
             </div>
 
-            {(prospectSource === "osm" || prospectSource === "places") && (
+            {prospectSource !== "gemini" && (
               <div className="flex flex-wrap items-center gap-3">
                 <label className="inline-flex cursor-pointer items-center gap-1.5 text-xs text-ink-secondary">
                   <input
@@ -491,11 +522,6 @@ export function AiCenterView({
                   />
                   Somente empresas sem site
                 </label>
-                {prospectSource === "osm" && (
-                  <span className="rounded-md bg-emerald-brand/15 px-2 py-0.5 text-[10px] font-semibold text-emerald-brand">
-                    OpenStreetMap · 0 custo · Sem chave
-                  </span>
-                )}
                 {prospectSource === "places" && !aiStatus?.placesConfigured && user.role === "ADMIN" && (
                   <button
                     type="button"
