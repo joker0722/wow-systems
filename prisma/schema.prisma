@@ -20,11 +20,12 @@ model User {
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
-  leads         Lead[]
-  sales         Sale[]         @relation("SellerSales")
-  reviewedSales Sale[]         @relation("ReviewedSales")
-  loginAttempts LoginAttempt[]
-  sitePreviews  SitePreview[]
+  leads          Lead[]
+  sales          Sale[]         @relation("SellerSales")
+  reviewedSales  Sale[]         @relation("ReviewedSales")
+  loginAttempts  LoginAttempt[]
+  sitePreviews   SitePreview[]
+  leadActivities LeadActivity[]
 
   @@index([role, active])
 }
@@ -69,18 +70,36 @@ model Lead {
   status        String    @default("DISPONIVEL") // DISPONIVEL | EM_ATENDIMENTO | CONTATADO | NEGOCIACAO | FECHADO | PERDIDO
   assignedToId  String?
   assignedTo    User?     @relation(fields: [assignedToId], references: [id], onDelete: SetNull)
-  assignedAt    DateTime?
-  contactedAt   DateTime?
-  notes         String?
-  createdAt     DateTime  @default(now())
-  updatedAt     DateTime  @updatedAt
+  assignedAt     DateTime?
+  contactedAt    DateTime?
+  nextFollowUpAt DateTime?
+  followUpNote   String?
+  lossReason     String?
+  notes          String?
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
 
-  sales    Sale[]
-  previews SitePreview[]
+  sales      Sale[]
+  previews   SitePreview[]
+  activities LeadActivity[]
 
   @@index([status, state, city])
   @@index([assignedToId, status])
   @@index([assignedAt, contactedAt])
+  @@index([assignedToId, nextFollowUpAt])
+}
+
+model LeadActivity {
+  id          String   @id @default(cuid())
+  leadId      String
+  lead        Lead     @relation(fields: [leadId], references: [id], onDelete: Cascade)
+  actorId     String?
+  actor       User?    @relation(fields: [actorId], references: [id], onDelete: SetNull)
+  type        String   // CREATED | CLAIMED | CONTACTED | STATUS_CHANGED | FOLLOW_UP_SET | NOTE_SAVED | TRANSFERRED | RELEASED | SALE_CLOSED
+  description String
+  createdAt   DateTime @default(now())
+
+  @@index([leadId, createdAt])
 }
 
 model ScriptTemplate {

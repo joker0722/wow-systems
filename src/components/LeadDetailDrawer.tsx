@@ -4,31 +4,45 @@ import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
   AlertTriangle,
   ArrowRightLeft,
+  CalendarClock,
   Check,
+  ChevronDown,
   Clock,
   Copy,
   ExternalLink,
   Globe,
+  History,
   MapPin,
   MessageCircle,
   Phone,
   RotateCcw,
   Save,
   Sparkles,
+  Trash2,
   Wand2,
   X,
 } from "lucide-react";
 import {
   buildWhatsAppDeepLink,
   buildWhatsAppUrl,
+  formatFollowUpShort,
   formatPhoneBR,
+  getFollowUpState,
   getGreetingByTimezone,
+  getLossReasonLabel,
   interpolateScript,
   LEAD_STATUS_META,
+  LOSS_REASONS,
   SKETCH_STUDIO_ENABLED,
 } from "@/lib/constants";
 import type { LeadStatus } from "@/lib/constants";
-import type { AdminUserItem, CurrentUser, LeadItem, ScriptItem } from "@/types/crm";
+import type {
+  AdminUserItem,
+  CurrentUser,
+  LeadActivityItem,
+  LeadItem,
+  ScriptItem,
+} from "@/types/crm";
 
 type LeadDetailDrawerProps = {
   lead: LeadItem | null;
@@ -66,6 +80,13 @@ export function LeadDetailDrawer({
   const [busyAction, setBusyAction] = useState<string | null>(null);
   const [copiedPhone, setCopiedPhone] = useState(false);
   const [transferUserId, setTransferUserId] = useState<string>("");
+  const [followUpInput, setFollowUpInput] = useState<string>("");
+  const [followUpNoteInput, setFollowUpNoteInput] = useState<string>("");
+  const [showLossPicker, setShowLossPicker] = useState(false);
+  const [selectedLossReason, setSelectedLossReason] = useState<string>("SEM_ORCAMENTO");
+  const [timelineOpen, setTimelineOpen] = useState(false);
+  const [timelineLoading, setTimelineLoading] = useState(false);
+  const [activities, setActivities] = useState<LeadActivityItem[]>([]);
   const lastInitializedLeadIdRef = useRef<string | null>(null);
   const lastTimeZoneRef = useRef<string>(timeZone);
 
@@ -149,6 +170,25 @@ export function LeadDetailDrawer({
 
     setNotes(lead.notes || "");
     setTransferUserId(lead.assignedToId || "");
+    setShowLossPicker(false);
+    setSelectedLossReason(lead.lossReason || "SEM_ORCAMENTO");
+    setTimelineOpen(false);
+    setActivities([]);
+
+    if (lead.nextFollowUpAt) {
+      const d = new Date(lead.nextFollowUpAt);
+      if (!Number.isNaN(d.getTime())) {
+        const localIso = new Date(d.getTime() - d.getTimezoneOffset() * 60000)
+          .toISOString()
+          .slice(0, 16);
+        setFollowUpInput(localIso);
+      } else {
+        setFollowUpInput("");
+      }
+    } else {
+      setFollowUpInput("");
+    }
+    setFollowUpNoteInput(lead.followUpNote || "");
 
     const greetingInfo = getGreetingByTimezone(timeZone);
     const defaultScript = pickBestSecondMessageScript(lead, followUpScripts);
@@ -364,9 +404,13 @@ export function LeadDetailDrawer({
     }
   };
 
-  const handleStatusChange = async (nextStatus: LeadStatus) => {
+  const handleStatusChange = async (nextStatus: LeadStatus, lossReason?: string) => {
     if (nextStatus === "FECHADO") {
       onOpenCloseSale(lead);
+      return;
+    }
+    if (nextStatus === "PERDIDO" && !lossReason) {
+      setShowLossPicker(true);
       return;
     }
     setBusyAction(`status-${nextStatus}`);
@@ -374,19 +418,90 @@ export function LeadDetailDrawer({
       const res = await fetch(`/api/leads/${lead.id}`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ status: nextStatus }),
+        body: JSON.stringify({
+          status: nextStatus,
+          ...(nextStatus === "PERDIDO" && lossReason ? { lossReason } : {}),
+        }),
       });
       const data = (await res.json()) as { error?: string };
       if (!res.ok) {
         onNotify(data.error || "Não foi possível atualizar status.", "error");
         return;
       }
+      setShowLossPicker(false);
       onNotify(`Status atualizado para ${LEAD_STATUS_META[nextStatus].label}.`);
       await onRefresh();
     } catch {
       onNotify("Erro ao atualizar status.", "error");
     } finally {
       setBusyAction(null);
+    }
+  };
+
+  const handleSaveFollowUp = async (customDate?: Date | null) => {
+    setBusyAction("followup");
+    try {
+      let isoValue: string | null = null;
+      if (customDate === null) {
+        isoValue = null;
+      } else if (customDate instanceof Date) {
+        isoValue = customDate.toISOString();
+        const localIso = new Date(customDate.getTime() - customDate.getTimezoneOffset() * 60000)
+          .toISOString()
+          .slice(0, 16);
+        setFollowUpInput(localIso);
+      } else if (followUpInput) {
+        const parsed = new Date(followUpInput);
+        if (Number.isNaN(parsed.getTime())) {
+          onNotify("Informe uma data e horário válidos para o retorno.", "error");
+          return;
+        }
+        isoValue = parsed.toISOString();
+      }
+
+      const res = await fetch(`/api/leads/${lead.id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          nextFollowUpAt: isoValue,
+          followUpNote: isoValue ? followUpNoteInput.trim() || null : null,
+        }),
+      });
+      const data = (await res.json()) as { error?: string };
+      if (!res.ok) {
+        onNotify(data.error || "Erro ao salvar agenda de retorno.", "error");
+        return;
+      }
+      if (!isoValue) {
+        setFollowUpInput("");
+        setFollowUpNoteInput("");
+        onNotify("Retorno agendado removido.");
+      } else {
+        onNotify(`Retorno agendado para ${formatFollowUpShort(isoValue)}.`);
+      }
+      await onRefresh();
+    } catch {
+      onNotify("Erro de conexão ao salvar retorno.", "error");
+    } finally {
+      setBusyAction(null);
+    }
+  };
+
+  const handleToggleTimeline = async () => {
+    const nextOpen = !timelineOpen;
+    setTimelineOpen(nextOpen);
+    if (!nextOpen) return;
+    setTimelineLoading(true);
+    try {
+      const res = await fetch(`/api/leads/${lead.id}/activities`, { cache: "no-store" });
+      if (res.ok) {
+        const data = (await res.json()) as { activities: LeadActivityItem[] };
+        setActivities(data.activities ?? []);
+      }
+    } catch {
+      // silencioso
+    } finally {
+      setTimelineLoading(false);
     }
   };
 
@@ -687,6 +802,159 @@ export function LeadDetailDrawer({
                 );
               })}
             </div>
+
+            {lead.status === "PERDIDO" && lead.lossReason && !showLossPicker && (
+              <div className="rounded-lg border border-danger-brand/30 bg-danger-brand/10 px-3 py-2 text-xs text-danger-brand">
+                Motivo da perda: <strong>{getLossReasonLabel(lead.lossReason)}</strong>
+              </div>
+            )}
+
+            {showLossPicker && (
+              <div className="space-y-2.5 rounded-xl border border-danger-brand/35 bg-canvas p-3">
+                <div className="flex items-center justify-between">
+                  <span className="text-xs font-semibold text-ink">
+                    Qual o motivo da perda?
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setShowLossPicker(false)}
+                    className="text-xs text-ink-muted hover:text-ink"
+                  >
+                    Cancelar
+                  </button>
+                </div>
+                <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-2">
+                  {LOSS_REASONS.map((reason) => (
+                    <button
+                      key={reason.value}
+                      type="button"
+                      onClick={() => setSelectedLossReason(reason.value)}
+                      className={`rounded-lg border px-2.5 py-2 text-left text-xs transition-colors ${
+                        selectedLossReason === reason.value
+                          ? "border-danger-brand bg-danger-brand/15 font-medium text-ink"
+                          : "border-subtle bg-surface text-ink-secondary hover:text-ink"
+                      }`}
+                    >
+                      {reason.label}
+                    </button>
+                  ))}
+                </div>
+                <button
+                  type="button"
+                  disabled={busyAction !== null}
+                  onClick={() => void handleStatusChange("PERDIDO", selectedLossReason)}
+                  className="h-9 w-full rounded-lg bg-danger-brand text-xs font-semibold text-white transition-opacity hover:opacity-90 disabled:opacity-50"
+                >
+                  Confirmar como Perdido
+                </button>
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* Agenda de Retorno (Follow-up) */}
+        {canManage && !isAvailable && lead.status !== "FECHADO" && lead.status !== "PERDIDO" && (
+          <div className="space-y-2.5 py-4">
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-1.5">
+                <CalendarClock className="h-3.5 w-3.5 text-amber-brand" />
+                <h3 className="text-xs font-semibold text-ink">Agenda de retorno (Follow-up)</h3>
+              </div>
+              {lead.nextFollowUpAt && (
+                <span
+                  className={`rounded-md px-2 py-0.5 text-[11px] font-semibold ${
+                    getFollowUpState(lead.nextFollowUpAt, lead.status) === "overdue"
+                      ? "bg-danger-brand/15 text-danger-brand"
+                      : getFollowUpState(lead.nextFollowUpAt, lead.status) === "today"
+                        ? "bg-amber-brand/15 text-amber-brand"
+                        : "bg-elevated text-ink-secondary"
+                  }`}
+                >
+                  {formatFollowUpShort(lead.nextFollowUpAt)}
+                </span>
+              )}
+            </div>
+
+            <div className="flex flex-wrap gap-1.5">
+              <button
+                type="button"
+                disabled={busyAction === "followup"}
+                onClick={() => {
+                  const d = new Date(Date.now() + 2 * 60 * 60 * 1000);
+                  void handleSaveFollowUp(d);
+                }}
+                className="h-8 rounded-lg border border-subtle bg-canvas px-2.5 text-[11px] font-medium text-ink-secondary hover:border-amber-brand/50 hover:text-ink"
+              >
+                Hoje +2h
+              </button>
+              <button
+                type="button"
+                disabled={busyAction === "followup"}
+                onClick={() => {
+                  const d = new Date();
+                  d.setDate(d.getDate() + 1);
+                  d.setHours(10, 0, 0, 0);
+                  void handleSaveFollowUp(d);
+                }}
+                className="h-8 rounded-lg border border-subtle bg-canvas px-2.5 text-[11px] font-medium text-ink-secondary hover:border-amber-brand/50 hover:text-ink"
+              >
+                Amanhã 10h
+              </button>
+              <button
+                type="button"
+                disabled={busyAction === "followup"}
+                onClick={() => {
+                  const d = new Date();
+                  d.setDate(d.getDate() + 3);
+                  d.setHours(10, 0, 0, 0);
+                  void handleSaveFollowUp(d);
+                }}
+                className="h-8 rounded-lg border border-subtle bg-canvas px-2.5 text-[11px] font-medium text-ink-secondary hover:border-amber-brand/50 hover:text-ink"
+              >
+                Em 3 dias
+              </button>
+            </div>
+
+            <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+              <input
+                type="datetime-local"
+                aria-label="Data e hora do retorno"
+                value={followUpInput}
+                onChange={(e) => setFollowUpInput(e.target.value)}
+                className="h-9 rounded-lg border border-subtle bg-canvas px-2.5 text-base text-ink focus:border-crimson sm:text-xs"
+              />
+              <input
+                type="text"
+                aria-label="Lembrete do retorno"
+                value={followUpNoteInput}
+                onChange={(e) => setFollowUpNoteInput(e.target.value)}
+                placeholder="Ex: Falar com o dono…"
+                className="h-9 rounded-lg border border-subtle bg-canvas px-2.5 text-base text-ink placeholder:text-ink-muted focus:border-crimson sm:text-xs"
+              />
+            </div>
+
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                disabled={!followUpInput || busyAction === "followup"}
+                onClick={() => void handleSaveFollowUp()}
+                className="inline-flex h-8 flex-1 items-center justify-center gap-1.5 rounded-lg border border-amber-brand/40 bg-amber-brand/15 px-3 text-xs font-semibold text-amber-brand hover:bg-amber-brand/25 disabled:opacity-45"
+              >
+                <CalendarClock className="h-3.5 w-3.5" />
+                {busyAction === "followup" ? "Salvando…" : "Agendar retorno"}
+              </button>
+              {lead.nextFollowUpAt && (
+                <button
+                  type="button"
+                  disabled={busyAction === "followup"}
+                  onClick={() => void handleSaveFollowUp(null)}
+                  title="Remover retorno agendado"
+                  className="inline-flex h-8 items-center justify-center gap-1 rounded-lg border border-subtle bg-canvas px-2.5 text-xs text-ink-secondary hover:border-danger-brand/40 hover:text-danger-brand"
+                >
+                  <Trash2 className="h-3.5 w-3.5" />
+                </button>
+              )}
+            </div>
           </div>
         )}
 
@@ -817,6 +1085,57 @@ export function LeadDetailDrawer({
             </button>
           </div>
         )}
+
+        {/* Linha do tempo / Histórico do lead */}
+        <div className="py-4">
+          <button
+            type="button"
+            onClick={() => void handleToggleTimeline()}
+            className="flex w-full items-center justify-between rounded-lg border border-subtle bg-canvas px-3 py-2.5 text-xs font-semibold text-ink hover:border-strong"
+          >
+            <span className="inline-flex items-center gap-1.5">
+              <History className="h-3.5 w-3.5 text-ink-secondary" />
+              Histórico de atividades
+            </span>
+            <ChevronDown
+              className={`h-4 w-4 text-ink-muted transition-transform ${
+                timelineOpen ? "rotate-180" : ""
+              }`}
+            />
+          </button>
+
+          {timelineOpen && (
+            <div className="mt-2.5 space-y-2 rounded-xl border border-subtle bg-canvas p-3">
+              {timelineLoading ? (
+                <p className="text-xs text-ink-muted">Carregando histórico…</p>
+              ) : activities.length === 0 ? (
+                <p className="text-xs text-ink-muted">
+                  Nenhuma atividade registrada ainda para este lead.
+                </p>
+              ) : (
+                <ol className="space-y-2.5">
+                  {activities.map((act) => (
+                    <li key={act.id} className="flex items-start gap-2.5 text-xs">
+                      <span className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-crimson" />
+                      <div className="min-w-0 flex-1">
+                        <p className="leading-snug text-ink">{act.description}</p>
+                        <p className="mt-0.5 text-[11px] text-ink-muted">
+                          {new Intl.DateTimeFormat("pt-BR", {
+                            day: "2-digit",
+                            month: "2-digit",
+                            hour: "2-digit",
+                            minute: "2-digit",
+                          }).format(new Date(act.createdAt))}
+                          {act.actor ? ` · ${act.actor.name}` : ""}
+                        </p>
+                      </div>
+                    </li>
+                  ))}
+                </ol>
+              )}
+            </div>
+          )}
+        </div>
       </div>
 
       {/* Rodapé fixo da gaveta: CTA WhatsApp sempre ao alcance do polegar */}

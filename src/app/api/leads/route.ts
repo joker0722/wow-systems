@@ -112,6 +112,9 @@ export async function GET(request: NextRequest) {
   const startOfToday = new Date();
   startOfToday.setHours(0, 0, 0, 0);
 
+  const endOfToday = new Date();
+  endOfToday.setHours(23, 59, 59, 999);
+
   const startOfMonth = new Date();
   startOfMonth.setDate(1);
   startOfMonth.setHours(0, 0, 0, 0);
@@ -121,6 +124,7 @@ export async function GET(request: NextRequest) {
     freeLeadsCount,
     myActiveCount,
     contactedTodayCount,
+    followUpsDueCount,
     monthSales,
     distinctLocations,
     distinctNiches,
@@ -168,6 +172,13 @@ export async function GET(request: NextRequest) {
       where: {
         assignedToId: user.id,
         contactedAt: { gte: startOfToday },
+      },
+    }),
+    prisma.lead.count({
+      where: {
+        assignedToId: user.id,
+        status: { notIn: ["FECHADO", "PERDIDO"] },
+        nextFollowUpAt: { lte: endOfToday },
       },
     }),
     prisma.sale.findMany({
@@ -226,6 +237,7 @@ export async function GET(request: NextRequest) {
       dailyGoal: user.dailyGoal,
       monthRevenueApproved,
       monthRevenuePending,
+      followUpsDueCount,
     },
     facets: {
       locations: distinctLocations,

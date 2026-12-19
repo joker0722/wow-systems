@@ -2,7 +2,14 @@ import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { requireAdmin, requireAuth } from "@/lib/auth";
-import { parseDifficulties } from "@/lib/constants";
+import {
+  formatFollowUpShort,
+  getLossReasonLabel,
+  LEAD_STATUS_META,
+  parseDifficulties,
+} from "@/lib/constants";
+import type { LeadStatus } from "@/lib/constants";
+import { logLeadActivity } from "@/lib/lead-activity";
 import { validateSameOrigin } from "@/lib/security";
 
 const updateLeadSchema = z.object({
@@ -11,6 +18,9 @@ const updateLeadSchema = z.object({
     .optional(),
   notes: z.string().max(1500).optional().nullable(),
   markContacted: z.boolean().optional(),
+  nextFollowUpAt: z.string().datetime().optional().nullable(),
+  followUpNote: z.string().max(240).optional().nullable(),
+  lossReason: z.string().max(80).optional().nullable(),
 });
 
 export async function GET(
@@ -99,7 +109,8 @@ export async function PATCH(
     );
   }
 
-  const { status, notes, markContacted } = parsed.data;
+  const { status, notes, markContacted, nextFollowUpAt, followUpNote, lossReason } =
+    parsed.data;
 
   // Regra de negócio obrigatória: FECHADO exige comprovante via /api/sales
   if (status === "FECHADO") {
@@ -113,8 +124,40 @@ export async function PATCH(
   }
 
   const updateData: Record<string, unknown> = {};
+  const activityLogs: Array<{
+    type: "CONTACTED" | "STATUS_CHANGED" | "FOLLOW_UP_SET" | "NOTE_SAVED";
+    description: string;
+  }> = [];
+
   if (notes !== undefined) {
     updateData.notes = notes;
+    if ((notes || "").trim() !== (existing.notes || "").trim()) {
+      activityLogs.push({
+        type: "NOTE_SAVED",
+        description: notes?.trim()
+          ? `Anotação atualizada por ${user.name}`
+          : `Anotação limpa por ${user.name}`,
+      });
+    }
+  }
+
+  if (nextFollowUpAt !== undefined) {
+    updateData.nextFollowUpAt = nextFollowUpAt ? new Date(nextFollowUpAt) : null;
+    if (followUpNote !== undefined) {
+      updateData.followUpNote = followUpNote?.trim() || null;
+    } else if (!nextFollowUpAt) {
+      updateData.followUpNote = null;
+    }
+    activityLogs.push({
+      type: "FOLLOW_UP_SET",
+      description: nextFollowUpAt
+        ? `Retorno agendado para ${formatFollowUpShort(nextFollowUpAt)}${
+            followUpNote?.trim() ? ` — ${followUpNote.trim()}` : ""
+          }`
+        : `Agenda de retorno removida por ${user.name}`,
+    });
+  } else if (followUpNote !== undefined) {
+    updateData.followUpNote = followUpNote?.trim() || null;
   }
 
   if (markContacted) {
@@ -122,6 +165,10 @@ export async function PATCH(
     if (existing.status === "EM_ATENDIMENTO") {
       updateData.status = "CONTATADO";
     }
+    activityLogs.push({
+      type: "CONTACTED",
+      description: `Contato via WhatsApp registrado por ${user.name}`,
+    });
   }
 
   if (status) {
@@ -132,6 +179,28 @@ export async function PATCH(
     ) {
       updateData.contactedAt = new Date();
     }
+    if (status === "PERDIDO") {
+      updateData.lossReason = lossReason?.trim() || existing.lossReason || "OUTRO";
+      updateData.nextFollowUpAt = null;
+      updateData.followUpNote = null;
+      activityLogs.push({
+        type: "STATUS_CHANGED",
+        description: `Marcado como Perdido (${getLossReasonLabel(
+          String(updateData.lossReason)
+        )}) por ${user.name}`,
+      });
+    } else {
+      if (existing.lossReason) {
+        updateData.lossReason = null;
+      }
+      if (status !== existing.status) {
+        const label = LEAD_STATUS_META[status as LeadStatus]?.label ?? status;
+        activityLogs.push({
+          type: "STATUS_CHANGED",
+          description: `Status alterado para ${label} por ${user.name}`,
+        });
+      }
+    }
   }
 
   const updated = await prisma.lead.update({
@@ -141,6 +210,15 @@ export async function PATCH(
       assignedTo: { select: { id: true, name: true, role: true } },
     },
   });
+
+  for (const log of activityLogs) {
+    await logLeadActivity({
+      leadId: id,
+      actorId: user.id,
+      type: log.type,
+      description: log.description,
+    });
+  }
 
   return NextResponse.json({
     lead: {

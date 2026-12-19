@@ -4,6 +4,7 @@ import React from "react";
 import {
   AlertTriangle,
   Building2,
+  CalendarClock,
   CheckCircle2,
   Clock,
   DollarSign,
@@ -12,10 +13,14 @@ import {
   Sparkles,
   Target,
   Users,
+  Zap,
 } from "lucide-react";
 import {
   formatBRL,
+  formatFollowUpShort,
   formatPhoneBR,
+  getFollowUpState,
+  getLossReasonLabel,
   LEAD_STATUS_META,
 } from "@/lib/constants";
 import type { LeadStatus } from "@/lib/constants";
@@ -29,9 +34,21 @@ type LeadsWorkspaceViewProps = {
   loading: boolean;
   difficultyTab: "all" | "no_site" | "old_site" | "no_whatsapp";
   onChangeDifficultyTab: (tab: "all" | "no_site" | "old_site" | "no_whatsapp") => void;
-  mineFilter: "all" | "pending_contact" | "contacted" | "negotiation" | "closed_lost";
+  mineFilter:
+    | "all"
+    | "follow_ups"
+    | "pending_contact"
+    | "contacted"
+    | "negotiation"
+    | "closed_lost";
   onChangeMineFilter: (
-    f: "all" | "pending_contact" | "contacted" | "negotiation" | "closed_lost"
+    f:
+      | "all"
+      | "follow_ups"
+      | "pending_contact"
+      | "contacted"
+      | "negotiation"
+      | "closed_lost"
   ) => void;
   niches: string[];
   selectedNiche: string;
@@ -44,6 +61,7 @@ type LeadsWorkspaceViewProps = {
   onClaimLead: (lead: LeadItem) => Promise<void>;
   onOpenCloseSale: (lead: LeadItem) => void;
   onOpenAiProspecting: () => void;
+  onOpenQuickCadence: () => void;
 };
 
 export function LeadsWorkspaceView({
@@ -67,6 +85,7 @@ export function LeadsWorkspaceView({
   onClaimLead,
   onOpenCloseSale,
   onOpenAiProspecting,
+  onOpenQuickCadence,
 }: LeadsWorkspaceViewProps) {
   const goalPct =
     kpis.dailyGoal > 0
@@ -77,6 +96,10 @@ export function LeadsWorkspaceView({
   const displayedLeads =
     mode === "mine"
       ? leads.filter((l) => {
+          if (mineFilter === "follow_ups") {
+            const st = getFollowUpState(l.nextFollowUpAt, l.status);
+            return st === "overdue" || st === "today" || st === "upcoming";
+          }
           if (mineFilter === "pending_contact") {
             return l.status === "EM_ATENDIMENTO" && !l.contactedAt;
           }
@@ -92,6 +115,18 @@ export function LeadsWorkspaceView({
           return true;
         })
       : leads;
+
+  const followUpsDueLocalCount =
+    mode === "mine"
+      ? leads.filter((l) => {
+          const st = getFollowUpState(l.nextFollowUpAt, l.status);
+          return st === "overdue" || st === "today";
+        }).length
+      : kpis.followUpsDueCount ?? 0;
+
+  const activeQueueCount = displayedLeads.filter(
+    (l) => l.status !== "FECHADO" && l.status !== "PERDIDO"
+  ).length;
 
   const uncontactedCount =
     mode === "mine"
@@ -128,14 +163,26 @@ export function LeadsWorkspaceView({
           </p>
         </div>
 
-        <button
-          type="button"
-          onClick={onOpenAiProspecting}
-          className="wow-cta inline-flex h-11 shrink-0 items-center justify-center gap-2 rounded-xl bg-crimson px-5 text-xs font-semibold text-ink transition-colors hover:bg-crimson-hover active:translate-y-px"
-        >
-          <Sparkles className="h-4 w-4" />
-          Buscar 20 leads com IA
-        </button>
+        <div className="flex flex-wrap items-center gap-2">
+          {activeQueueCount > 0 && (
+            <button
+              type="button"
+              onClick={onOpenQuickCadence}
+              className="inline-flex h-11 shrink-0 items-center justify-center gap-2 rounded-xl border border-emerald-brand/40 bg-emerald-brand/15 px-4 text-xs font-semibold text-emerald-brand transition-colors hover:bg-emerald-brand hover:text-on-accent active:translate-y-px"
+            >
+              <Zap className="h-4 w-4" />
+              Modo Disparo ({activeQueueCount})
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={onOpenAiProspecting}
+            className="wow-cta inline-flex h-11 shrink-0 items-center justify-center gap-2 rounded-xl bg-crimson px-5 text-xs font-semibold text-ink transition-colors hover:bg-crimson-hover active:translate-y-px"
+          >
+            <Sparkles className="h-4 w-4" />
+            Buscar 20 leads com IA
+          </button>
+        </div>
       </div>
 
       {/* 3 Cards KPI Executivos */}
@@ -236,10 +283,17 @@ export function LeadsWorkspaceView({
               {(
                 [
                   { id: "all", label: "Todos" },
+                  {
+                    id: "follow_ups",
+                    label:
+                      followUpsDueLocalCount > 0
+                        ? `Retornos (${followUpsDueLocalCount})`
+                        : "Retornos",
+                  },
                   { id: "pending_contact", label: `Falta chamar (${uncontactedCount})` },
                   { id: "contacted", label: "Contatados" },
                   { id: "negotiation", label: "Negociação" },
-                  { id: "closed_lost", label: "Fechados" },
+                  { id: "closed_lost", label: "Fechados / Perdidos" },
                 ] as const
               ).map((tab) => (
                 <button
@@ -577,6 +631,28 @@ export function LeadsWorkspaceView({
                               ) : null}
                               {statusMeta.label}
                             </span>
+                            {lead.nextFollowUpAt &&
+                              getFollowUpState(lead.nextFollowUpAt, lead.status) && (
+                                <span
+                                  className={`mt-0.5 inline-flex w-fit items-center gap-1 rounded-md px-1.5 py-0.5 text-[10px] font-semibold ${
+                                    getFollowUpState(lead.nextFollowUpAt, lead.status) ===
+                                    "overdue"
+                                      ? "bg-danger-brand/15 text-danger-brand"
+                                      : getFollowUpState(lead.nextFollowUpAt, lead.status) ===
+                                          "today"
+                                        ? "bg-amber-brand/15 text-amber-brand"
+                                        : "bg-elevated text-ink-secondary"
+                                  }`}
+                                >
+                                  <CalendarClock className="h-2.5 w-2.5" />
+                                  {formatFollowUpShort(lead.nextFollowUpAt)}
+                                </span>
+                              )}
+                            {lead.status === "PERDIDO" && lead.lossReason && (
+                              <span className="text-[10px] text-danger-brand">
+                                {getLossReasonLabel(lead.lossReason)}
+                              </span>
+                            )}
                             {user.role === "ADMIN" && lead.assignedTo && (
                               <span className="text-[11px] text-ink-muted">
                                 {lead.assignedTo.name}

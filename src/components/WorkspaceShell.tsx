@@ -35,6 +35,7 @@ import {
 } from "@/lib/constants";
 import { LeadsWorkspaceView } from "@/components/LeadsWorkspaceView";
 import { LeadDetailDrawer } from "@/components/LeadDetailDrawer";
+import { QuickCadenceModal } from "@/components/QuickCadenceModal";
 import { CloseSaleModal } from "@/components/CloseSaleModal";
 import { ScriptsView } from "@/components/ScriptsView";
 import { BillingView } from "@/components/BillingView";
@@ -79,7 +80,13 @@ type WorkspaceSessionSnapshot = {
   selectedCities: string[];
   selectedNiche: string;
   difficultyTab: "all" | "no_site" | "old_site" | "no_whatsapp";
-  mineFilter: "all" | "pending_contact" | "contacted" | "negotiation" | "closed_lost";
+  mineFilter:
+    | "all"
+    | "follow_ups"
+    | "pending_contact"
+    | "contacted"
+    | "negotiation"
+    | "closed_lost";
   searchQuery: string;
   debouncedQuery: string;
   selectedLeadId: string | null;
@@ -126,8 +133,9 @@ export function WorkspaceShell({ initialUser, initialRateLimit }: WorkspaceShell
     "all" | "no_site" | "old_site" | "no_whatsapp"
   >("all");
   const [mineFilter, setMineFilter] = useState<
-    "all" | "pending_contact" | "contacted" | "negotiation" | "closed_lost"
+    "all" | "follow_ups" | "pending_contact" | "contacted" | "negotiation" | "closed_lost"
   >("all");
+  const [quickCadenceOpen, setQuickCadenceOpen] = useState(false);
   const [selectedNiche, setSelectedNiche] = useState("TODOS");
 
   // Dados da API
@@ -1303,6 +1311,7 @@ export function WorkspaceShell({ initialUser, initialRateLimit }: WorkspaceShell
               onClaimLead={handleClaimLead}
               onOpenCloseSale={(lead) => setClosingSaleLead(lead)}
               onOpenAiProspecting={() => setActiveNav("ai")}
+              onOpenQuickCadence={() => setQuickCadenceOpen(true)}
             />
           )}
 
@@ -1401,6 +1410,19 @@ export function WorkspaceShell({ initialUser, initialRateLimit }: WorkspaceShell
           />
         </>
       )}
+
+      {/* MODAL MODO DISPARO 1-A-1 */}
+      <QuickCadenceModal
+        open={quickCadenceOpen}
+        leads={leads}
+        user={user}
+        timeZone={timeZone}
+        scripts={scripts}
+        onClose={() => setQuickCadenceOpen(false)}
+        onOptimisticContact={handleOptimisticContact}
+        onRefresh={refreshAll}
+        onNotify={notify}
+      />
 
       {/* MODAL OBRIGATÓRIO DE FECHAMENTO */}
       <CloseSaleModal

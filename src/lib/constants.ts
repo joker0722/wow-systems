@@ -246,3 +246,49 @@ export function getGreetingByTimezone(
     hour,
   };
 }
+
+export const LOSS_REASONS = [
+  { value: "SEM_ORCAMENTO", label: "Sem orçamento no momento" },
+  { value: "JA_TEM_AGENCIA", label: "Já tem agência / fornecedor" },
+  { value: "NAO_RESPONDEU", label: "Não respondeu após tentativas" },
+  { value: "NUMERO_INVALIDO", label: "Número inválido / sem WhatsApp" },
+  { value: "SEM_INTERESSE", label: "Sem interesse agora" },
+  { value: "OUTRO", label: "Outro motivo" },
+] as const;
+
+export type LossReasonValue = (typeof LOSS_REASONS)[number]["value"];
+
+export function getLossReasonLabel(value: string | null | undefined): string {
+  if (!value) return "Não informado";
+  return LOSS_REASONS.find((r) => r.value === value)?.label ?? value;
+}
+
+export function getFollowUpState(
+  nextFollowUpAt: string | null | undefined,
+  status?: string
+): "overdue" | "today" | "upcoming" | null {
+  if (!nextFollowUpAt) return null;
+  if (status === "FECHADO" || status === "PERDIDO") return null;
+  const target = new Date(nextFollowUpAt);
+  if (Number.isNaN(target.getTime())) return null;
+
+  const now = new Date();
+  if (target.getTime() < now.getTime()) return "overdue";
+
+  const endOfToday = new Date(now);
+  endOfToday.setHours(23, 59, 59, 999);
+  if (target.getTime() <= endOfToday.getTime()) return "today";
+  return "upcoming";
+}
+
+export function formatFollowUpShort(iso: string | null | undefined): string {
+  if (!iso) return "";
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return "";
+  return new Intl.DateTimeFormat("pt-BR", {
+    day: "2-digit",
+    month: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+  }).format(d);
+}

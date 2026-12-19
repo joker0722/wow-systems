@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { requireAuth } from "@/lib/auth";
 import { parseDifficulties } from "@/lib/constants";
+import { logLeadActivity } from "@/lib/lead-activity";
 import { validateSameOrigin } from "@/lib/security";
 
 export async function POST(
@@ -42,7 +43,16 @@ export async function POST(
       status: "DISPONIVEL",
       assignedToId: null,
       assignedAt: null,
+      nextFollowUpAt: null,
+      followUpNote: null,
     },
+  });
+
+  await logLeadActivity({
+    leadId: id,
+    actorId: user.id,
+    type: "RELEASED",
+    description: `Lead devolvido à fila livre por ${user.name}`,
   });
 
   return NextResponse.json({

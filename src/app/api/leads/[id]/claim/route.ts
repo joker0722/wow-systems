@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { requireAuth } from "@/lib/auth";
 import { parseDifficulties } from "@/lib/constants";
+import { logLeadActivity } from "@/lib/lead-activity";
 import { validateSameOrigin } from "@/lib/security";
 import { releaseExpiredUncontactedLeads } from "@/services/prospecting";
 
@@ -95,6 +96,15 @@ export async function POST(
     include: {
       assignedTo: { select: { id: true, name: true, role: true } },
     },
+  });
+
+  await logLeadActivity({
+    leadId: id,
+    actorId: user.id,
+    type: markContacted ? "CONTACTED" : "CLAIMED",
+    description: markContacted
+      ? `Lead assumido e contatado no WhatsApp por ${user.name}`
+      : `Lead assumido por ${user.name}`,
   });
 
   return NextResponse.json({

@@ -87,10 +87,26 @@ export type LeadItem = {
   assignedTo: { id: string; name: string; role: string } | null;
   assignedAt: string | null;
   contactedAt: string | null;
+  nextFollowUpAt?: string | null;
+  followUpNote?: string | null;
+  lossReason?: string | null;
   notes: string | null;
   createdAt: string;
   previews?: LeadPreviewRef[];
   sales?: LeadSaleRef[];
+};
+
+export type LeadActivityItem = {
+  id: string;
+  leadId: string;
+  type: string;
+  description: string;
+  createdAt: string;
+  actor: {
+    id: string;
+    name: string;
+    role: string;
+  } | null;
 };
 
 export type WorkspaceKpis = {
@@ -100,6 +116,7 @@ export type WorkspaceKpis = {
   dailyGoal: number;
   monthRevenueApproved: number;
   monthRevenuePending: number;
+  followUpsDueCount?: number;
 };
 
 export type ScriptItem = {

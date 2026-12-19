@@ -3,6 +3,7 @@ import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { requireAdmin } from "@/lib/auth";
 import { parseDifficulties } from "@/lib/constants";
+import { logLeadActivity } from "@/lib/lead-activity";
 import { validateSameOrigin } from "@/lib/security";
 
 const transferSchema = z.object({
@@ -66,6 +67,13 @@ export async function POST(
     include: {
       assignedTo: { select: { id: true, name: true, role: true } },
     },
+  });
+
+  await logLeadActivity({
+    leadId: id,
+    actorId: auth.user.id,
+    type: "TRANSFERRED",
+    description: `Lead transferido para ${targetUser.name} por ${auth.user.name}`,
   });
 
   return NextResponse.json({
