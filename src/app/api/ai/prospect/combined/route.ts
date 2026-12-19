@@ -5,6 +5,7 @@ import { classifyBrazilianPhone } from "@/lib/constants";
 import { checkUserAiRateLimit, prospectLeadsWithGemini } from "@/lib/gemini";
 import { searchOsmRealLeads } from "@/lib/osm-places";
 import { normalizePhoneDigits, validateSameOrigin } from "@/lib/security";
+import { filterOutExistingLeads } from "@/services/prospecting";
 import type { DiscoveredLeadCandidate } from "@/types/crm";
 
 export const maxDuration = 60;
@@ -175,7 +176,11 @@ export async function POST(request: NextRequest) {
     return 0;
   });
 
-  const finalItems = merged.slice(0, count);
+  const { fresh: freshMerged } = await filterOutExistingLeads(
+    merged.map((x) => x.item)
+  );
+  const freshSet = new Set(freshMerged);
+  const finalItems = merged.filter((x) => freshSet.has(x.item)).slice(0, count);
   if (finalItems.length === 0) {
     const errDetail =
       geminiRes.status === "rejected"

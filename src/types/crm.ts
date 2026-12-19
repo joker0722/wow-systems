@@ -239,11 +239,29 @@ export type AdminUserItem = {
   role: UserRole;
   active: boolean;
   dailyGoal: number;
+  monthlyRevenueGoal?: number;
+  commissionPct?: number;
   createdAt: string;
   _count?: {
     leads: number;
     sales: number;
   };
+};
+
+export type ProposalItem = {
+  id: string;
+  slug: string;
+  leadId: string | null;
+  companyName: string;
+  niche: string;
+  title: string;
+  price: number;
+  deliveryDays: number;
+  paymentTerms: string;
+  sellerName: string;
+  viewsCount: number;
+  acceptedAt: string | null;
+  createdAt: string;
 };
 
 export type AdminRateLimitItem = {

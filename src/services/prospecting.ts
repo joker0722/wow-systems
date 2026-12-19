@@ -185,6 +185,26 @@ export async function getExistingLeadDedupeSets(): Promise<{
   return { phones, companies };
 }
 
+export async function filterOutExistingLeads<
+  T extends { companyName: string; phone: string; city: string; state: string },
+>(candidates: T[]): Promise<{ fresh: T[]; filteredExistingCount: number }> {
+  if (candidates.length === 0) return { fresh: [], filteredExistingCount: 0 };
+  const dedupe = await getExistingLeadDedupeSets();
+  const fresh: T[] = [];
+  let filteredExistingCount = 0;
+
+  for (const item of candidates) {
+    const p = normalizeDedupePhone(item.phone);
+    const c = normalizeDedupeCompanyKey(item.companyName, item.city, item.state);
+    if ((p && dedupe.phones.has(p)) || dedupe.companies.has(c)) {
+      filteredExistingCount++;
+      continue;
+    }
+    fresh.push(item);
+  }
+  return { fresh, filteredExistingCount };
+}
+
 export async function importLeadsFromCsv(csvContent: string): Promise<{
   imported: number;
   skipped: number;

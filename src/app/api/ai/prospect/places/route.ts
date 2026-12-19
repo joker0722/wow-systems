@@ -3,6 +3,7 @@ import { z } from "zod";
 import { requireAuth } from "@/lib/auth";
 import { searchGooglePlacesLeads } from "@/lib/google-places";
 import { validateSameOrigin } from "@/lib/security";
+import { filterOutExistingLeads } from "@/services/prospecting";
 
 export const maxDuration = 60;
 
@@ -39,7 +40,8 @@ export async function POST(request: NextRequest) {
   }
 
   try {
-    const candidates = await searchGooglePlacesLeads(parsed.data);
+    const rawCandidates = await searchGooglePlacesLeads(parsed.data);
+    const { fresh: candidates } = await filterOutExistingLeads(rawCandidates);
     return NextResponse.json({
       candidates,
       source: "google-places",

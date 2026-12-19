@@ -1,17 +1,20 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import {
   CheckCircle2,
   Clock,
+  Copy,
   Download,
+  ExternalLink,
   Eye,
+  FileCheck2,
   TrendingUp,
   XCircle,
 } from "lucide-react";
 import { formatBRL, getLossReasonLabel, PAYMENT_METHOD_LABELS } from "@/lib/constants";
 import { ReceiptViewerModal } from "@/components/ReceiptViewerModal";
-import type { CurrentUser, SaleItem, SalesSummary } from "@/types/crm";
+import type { CurrentUser, ProposalItem, SaleItem, SalesSummary } from "@/types/crm";
 
 type BillingViewProps = {
   user: CurrentUser;
@@ -36,6 +39,26 @@ export function BillingView({
   const [statusFilter, setStatusFilter] = useState<
     "ALL" | "PENDENTE" | "APROVADO" | "REJEITADO"
   >("ALL");
+  const [proposals, setProposals] = useState<ProposalItem[]>([]);
+  const [proposalsLoading, setProposalsLoading] = useState(true);
+
+  useEffect(() => {
+    let cancelled = false;
+    fetch("/api/proposals", { cache: "no-store" })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data: { proposals?: ProposalItem[] } | null) => {
+        if (!cancelled && Array.isArray(data?.proposals)) {
+          setProposals(data.proposals);
+        }
+      })
+      .catch(() => {})
+      .finally(() => {
+        if (!cancelled) setProposalsLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [sales.length]);
 
   const handleReview = async (saleId: string, status: "APROVADO" | "REJEITADO") => {
     setReviewingId(saleId);
@@ -289,6 +312,107 @@ export function BillingView({
           </div>
         </section>
       )}
+
+      {/* Painel de Propostas Enviadas & Visualizações */}
+      <section className="overflow-hidden rounded-2xl border border-subtle bg-surface">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-subtle px-4 py-3.5 sm:px-5">
+          <div className="flex items-center gap-2">
+            <FileCheck2 className="h-4 w-4 text-emerald-brand" />
+            <h2 className="text-sm font-semibold text-ink">
+              Propostas enviadas ({proposals.length})
+            </h2>
+          </div>
+          <span className="text-xs text-ink-muted">
+            Acompanhe visualizações e aceites em tempo real
+          </span>
+        </div>
+
+        {proposalsLoading ? (
+          <div className="p-5 text-center text-xs text-ink-muted">
+            Carregando propostas enviadas…
+          </div>
+        ) : proposals.length === 0 ? (
+          <div className="p-6 text-center text-xs text-ink-secondary">
+            Nenhuma proposta enviada ainda. Abra a ficha de um lead e clique em{" "}
+            <strong className="text-ink">Gerar proposta comercial (Link)</strong>.
+          </div>
+        ) : (
+          <div className="divide-y divide-subtle">
+            {proposals.map((prop) => (
+              <div
+                key={prop.id}
+                className="flex flex-col gap-3 px-4 py-3.5 sm:flex-row sm:items-center sm:justify-between sm:px-5"
+              >
+                <div className="min-w-0">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="truncate text-xs font-semibold text-ink">
+                      {prop.companyName}
+                    </span>
+                    <span
+                      className={`inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-[10px] font-semibold ${
+                        prop.acceptedAt
+                          ? "bg-emerald-brand/15 text-emerald-brand"
+                          : "bg-amber-brand/15 text-amber-brand"
+                      }`}
+                    >
+                      {prop.acceptedAt ? (
+                        <>
+                          <CheckCircle2 className="h-3 w-3" />
+                          Aceita
+                        </>
+                      ) : (
+                        <>
+                          <Clock className="h-3 w-3" />
+                          Aguardando
+                        </>
+                      )}
+                    </span>
+                    <span
+                      className={`inline-flex items-center gap-1 rounded-md px-2 py-0.5 font-mono text-[10px] font-semibold tabular-nums ${
+                        prop.viewsCount > 0
+                          ? "bg-crimson/15 text-crimson"
+                          : "bg-elevated text-ink-muted"
+                      }`}
+                    >
+                      <Eye className="h-3 w-3" />
+                      {prop.viewsCount} visualizaç{prop.viewsCount === 1 ? "ão" : "ões"}
+                    </span>
+                  </div>
+                  <p className="mt-1 text-[11px] text-ink-secondary">
+                    {prop.title} ·{" "}
+                    <strong className="font-mono text-ink">{formatBRL(prop.price)}</strong> ·{" "}
+                    {prop.deliveryDays} dias · {prop.sellerName}
+                  </p>
+                </div>
+
+                <div className="flex shrink-0 items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      const url = `${window.location.origin}/proposta/${prop.slug}`;
+                      await navigator.clipboard.writeText(url);
+                      onNotify("Link da proposta copiado!");
+                    }}
+                    className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-subtle bg-canvas px-2.5 text-xs font-medium text-ink-secondary hover:text-ink"
+                  >
+                    <Copy className="h-3.5 w-3.5" />
+                    Copiar link
+                  </button>
+                  <a
+                    href={`/proposta/${prop.slug}`}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex h-8 items-center gap-1 rounded-lg border border-emerald-brand/40 bg-emerald-brand/10 px-2.5 text-xs font-semibold text-emerald-brand hover:bg-emerald-brand/20"
+                  >
+                    <ExternalLink className="h-3.5 w-3.5" />
+                    Abrir
+                  </a>
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+      </section>
 
       {/* Lançamentos */}
       <section className="overflow-hidden rounded-2xl border border-subtle bg-surface">

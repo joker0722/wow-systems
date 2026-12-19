@@ -3,6 +3,7 @@ import { z } from "zod";
 import { requireAuth } from "@/lib/auth";
 import { checkUserAiRateLimit, prospectLeadsWithGemini } from "@/lib/gemini";
 import { validateSameOrigin } from "@/lib/security";
+import { filterOutExistingLeads } from "@/services/prospecting";
 
 export const maxDuration = 60;
 
@@ -64,10 +65,11 @@ export async function POST(request: NextRequest) {
       parsed.data.excludeNames.length > 0
         ? ` NÃO repita nenhuma destas empresas já listadas: ${parsed.data.excludeNames.slice(-30).join(", ")}.`
         : "";
-    const candidates = await prospectLeadsWithGemini({
+    const rawCandidates = await prospectLeadsWithGemini({
       ...parsed.data,
       criteria: `${parsed.data.criteria || ""}${excludeHint}`.trim() || undefined,
     });
+    const { fresh: candidates } = await filterOutExistingLeads(rawCandidates);
     return NextResponse.json({ candidates });
   } catch (err) {
     const msg = err instanceof Error ? err.message : "Erro ao consultar Gemini AI.";

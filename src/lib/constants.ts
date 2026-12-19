@@ -1,4 +1,4 @@
-export const SKETCH_STUDIO_ENABLED = false;
+export const SKETCH_STUDIO_ENABLED = true;
 
 export const LEAD_STATUSES = [
   "DISPONIVEL",

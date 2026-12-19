@@ -3,6 +3,7 @@ import { z } from "zod";
 import { requireAuth } from "@/lib/auth";
 import { searchOsmRealLeads } from "@/lib/osm-places";
 import { validateSameOrigin } from "@/lib/security";
+import { filterOutExistingLeads } from "@/services/prospecting";
 
 export const maxDuration = 60;
 
@@ -40,7 +41,8 @@ export async function POST(request: NextRequest) {
   }
 
   try {
-    const candidates = await searchOsmRealLeads(parsed.data);
+    const rawCandidates = await searchOsmRealLeads(parsed.data);
+    const { fresh: candidates } = await filterOutExistingLeads(rawCandidates);
     if (candidates.length === 0) {
       return NextResponse.json(
         {

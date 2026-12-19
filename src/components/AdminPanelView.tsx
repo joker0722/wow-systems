@@ -23,6 +23,7 @@ import {
 } from "lucide-react";
 import {
   BR_STATES_META,
+  formatBRL,
   formatCountdown,
   STANDARD_DIFFICULTIES,
 } from "@/lib/constants";
@@ -132,6 +133,11 @@ export function AdminPanelView({
   const [expiring, setExpiring] = useState(false);
   const [confirmClearLeadsOpen, setConfirmClearLeadsOpen] = useState(false);
   const [clearingLeads, setClearingLeads] = useState(false);
+  const [editGoalsTarget, setEditGoalsTarget] = useState<AdminUserItem | null>(null);
+  const [editDailyGoal, setEditDailyGoal] = useState("25");
+  const [editCommissionPct, setEditCommissionPct] = useState("15");
+  const [editMonthlyGoal, setEditMonthlyGoal] = useState("5000");
+  const [savingGoals, setSavingGoals] = useState(false);
 
   const handleCreateUser = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -412,6 +418,38 @@ export function AdminPanelView({
     }
   };
 
+  const handleSaveUserGoals = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editGoalsTarget) return;
+    setSavingGoals(true);
+    try {
+      const res = await fetch(`/api/admin/users/${editGoalsTarget.id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          dailyGoal: Math.max(1, Math.min(500, Math.round(Number(editDailyGoal) || 25))),
+          commissionPct: Math.max(0, Math.min(100, Number(editCommissionPct.replace(",", ".")) || 0)),
+          monthlyRevenueGoal: Math.max(
+            0,
+            Math.min(1_000_000, Number(editMonthlyGoal.replace(",", ".")) || 0)
+          ),
+        }),
+      });
+      const data = (await res.json()) as { error?: string };
+      if (!res.ok) {
+        onNotify(data.error || "Não foi possível salvar metas e comissão.", "error");
+        return;
+      }
+      setEditGoalsTarget(null);
+      onNotify(`Metas e comissão de ${editGoalsTarget.name} atualizadas.`);
+      await onRefreshAll();
+    } catch {
+      onNotify("Erro de conexão ao salvar metas.", "error");
+    } finally {
+      setSavingGoals(false);
+    }
+  };
+
   const handleClearAllLeads = async () => {
     setClearingLeads(true);
     try {
@@ -603,7 +641,7 @@ export function AdminPanelView({
                     <div>
                       <div className="text-sm font-semibold text-ink">{u.name}</div>
                       <div className="text-xs text-ink-muted">
-                        {u.role} • Meta {u.dailyGoal}/dia • {u._count?.leads ?? 0} leads / {u._count?.sales ?? 0} vendas
+                        {u.role} • Meta {u.dailyGoal}/dia • Comissão {u.commissionPct ?? 15}% • Meta mês {formatBRL(u.monthlyRevenueGoal ?? 5000)}
                       </div>
                     </div>
                     <span
@@ -617,6 +655,18 @@ export function AdminPanelView({
                     </span>
                   </div>
                   <div className="flex flex-wrap items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setEditGoalsTarget(u);
+                        setEditDailyGoal(String(u.dailyGoal));
+                        setEditCommissionPct(String(u.commissionPct ?? 15));
+                        setEditMonthlyGoal(String(u.monthlyRevenueGoal ?? 5000));
+                      }}
+                      className="inline-flex h-9 items-center justify-center whitespace-nowrap rounded-lg border border-subtle bg-canvas px-3 text-xs font-medium text-ink"
+                    >
+                      Comissão / Metas
+                    </button>
                     <button
                       type="button"
                       onClick={() => {
@@ -660,6 +710,7 @@ export function AdminPanelView({
                     <th className="px-4 py-3 font-medium">Cargo</th>
                     <th className="px-4 py-3 font-medium">PIN</th>
                     <th className="px-4 py-3 font-medium">Meta diária</th>
+                    <th className="px-4 py-3 font-medium">Comissão / Meta mês</th>
                     <th className="px-4 py-3 font-medium">Leads / Vendas</th>
                     <th className="px-4 py-3 font-medium">Status</th>
                     <th className="px-5 py-3 text-right font-medium">Ações</th>
@@ -684,6 +735,12 @@ export function AdminPanelView({
                       <td className="px-4 py-3.5 font-mono text-ink-secondary tabular-nums">
                         {u.dailyGoal}/dia
                       </td>
+                      <td className="px-4 py-3.5 font-mono text-ink-secondary tabular-nums">
+                        <span className="font-semibold text-emerald-brand">
+                          {u.commissionPct ?? 15}%
+                        </span>{" "}
+                        · {formatBRL(u.monthlyRevenueGoal ?? 5000)}
+                      </td>
                       <td className="px-4 py-3.5 text-ink-secondary">
                         <span className="font-mono tabular-nums">{u._count?.leads ?? 0}</span> leads /{" "}
                         <span className="font-mono tabular-nums">{u._count?.sales ?? 0}</span> vendas
@@ -706,6 +763,18 @@ export function AdminPanelView({
                       </td>
                       <td className="px-5 py-3.5 text-right">
                         <div className="inline-flex items-center gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setEditGoalsTarget(u);
+                              setEditDailyGoal(String(u.dailyGoal));
+                              setEditCommissionPct(String(u.commissionPct ?? 15));
+                              setEditMonthlyGoal(String(u.monthlyRevenueGoal ?? 5000));
+                            }}
+                            className="inline-flex h-8 items-center whitespace-nowrap rounded-lg border border-subtle bg-canvas px-2.5 text-xs font-medium text-ink transition-colors hover:border-emerald-brand/50"
+                          >
+                            Comissão / Metas
+                          </button>
                           <button
                             type="button"
                             onClick={() => {
@@ -1354,6 +1423,84 @@ export function AdminPanelView({
           </div>
         </div>
       )}
+      {editGoalsTarget && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-xs"
+          onClick={() => !savingGoals && setEditGoalsTarget(null)}
+        >
+          <form
+            onSubmit={handleSaveUserGoals}
+            onClick={(e) => e.stopPropagation()}
+            className="wow-panel w-full max-w-md space-y-4 rounded-2xl border border-subtle bg-surface p-5"
+          >
+            <div>
+              <h3 className="font-display text-base font-bold text-ink">
+                Comissão &amp; Metas — {editGoalsTarget.name}
+              </h3>
+              <p className="mt-0.5 text-xs text-ink-secondary">
+                Ajuste a porcentagem de comissão e as metas deste colaborador.
+              </p>
+            </div>
+
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+              <div>
+                <label className="mb-1 block text-xs text-ink-secondary">Comissão (%)</label>
+                <input
+                  type="number"
+                  step="0.5"
+                  min={0}
+                  max={100}
+                  value={editCommissionPct}
+                  onChange={(e) => setEditCommissionPct(e.target.value)}
+                  className="h-10 w-full rounded-lg border border-subtle bg-canvas px-3 font-mono text-base text-ink focus:border-crimson sm:text-xs"
+                />
+              </div>
+              <div>
+                <label className="mb-1 block text-xs text-ink-secondary">Meta mês (R$)</label>
+                <input
+                  type="number"
+                  step="100"
+                  min={0}
+                  max={1000000}
+                  value={editMonthlyGoal}
+                  onChange={(e) => setEditMonthlyGoal(e.target.value)}
+                  className="h-10 w-full rounded-lg border border-subtle bg-canvas px-3 font-mono text-base text-ink focus:border-crimson sm:text-xs"
+                />
+              </div>
+              <div>
+                <label className="mb-1 block text-xs text-ink-secondary">Meta/dia</label>
+                <input
+                  type="number"
+                  min={1}
+                  max={500}
+                  value={editDailyGoal}
+                  onChange={(e) => setEditDailyGoal(e.target.value)}
+                  className="h-10 w-full rounded-lg border border-subtle bg-canvas px-3 font-mono text-base text-ink focus:border-crimson sm:text-xs"
+                />
+              </div>
+            </div>
+
+            <div className="flex items-center justify-end gap-2 pt-1">
+              <button
+                type="button"
+                disabled={savingGoals}
+                onClick={() => setEditGoalsTarget(null)}
+                className="h-10 rounded-lg border border-subtle bg-canvas px-4 text-xs font-medium text-ink-secondary hover:text-ink"
+              >
+                Cancelar
+              </button>
+              <button
+                type="submit"
+                disabled={savingGoals}
+                className="h-10 rounded-lg bg-crimson px-4 text-xs font-semibold text-on-accent hover:bg-crimson-hover disabled:opacity-50"
+              >
+                {savingGoals ? "Salvando…" : "Salvar alterações"}
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
+
       {confirmClearLeadsOpen && (
         <div
           className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-xs"
