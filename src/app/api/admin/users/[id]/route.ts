@@ -156,6 +156,13 @@ export async function PATCH(
   }
 
   const updated = await prisma.$transaction(async (tx) => {
+    // Se desativar a conta ou redefinir o PIN, revoga todos os acessos salvos em dispositivos por segurança
+    if (data.active === false || Boolean(generatedPin)) {
+      await tx.deviceCredential.deleteMany({
+        where: { userId: target.id },
+      });
+    }
+
     // Se perdeu acesso a alguma marca, devolve leads abertos da marca removida para a fila livre
     if (data.brandAccess !== undefined && data.brandAccess !== "BOTH") {
       const lostBrand = data.brandAccess === "WOW" ? "VENDRA" : "WOW";

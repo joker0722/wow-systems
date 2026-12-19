@@ -67,10 +67,20 @@ export async function GET() {
       monthlyRevenueGoal: true,
       commissionPct: true,
       createdAt: true,
+      deviceCredentials: {
+        orderBy: [{ lastUsedAt: "desc" }, { createdAt: "desc" }],
+        select: {
+          id: true,
+          deviceName: true,
+          lastUsedAt: true,
+          createdAt: true,
+        },
+      },
       _count: {
         select: {
           leads: true,
           sales: true,
+          deviceCredentials: true,
         },
       },
     },

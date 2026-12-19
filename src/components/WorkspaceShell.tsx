@@ -9,9 +9,11 @@ import {
   Clock,
   DollarSign,
   FileText,
+  Fingerprint,
   Globe2,
   Inbox,
   LayoutTemplate,
+  Lock,
   LogOut,
   MapPin,
   Menu,
@@ -26,6 +28,8 @@ import {
 import { BrandLogo } from "@/components/BrandLogo";
 import { ThemeToggle } from "@/components/ThemeToggle";
 import { InstallAppButton } from "@/components/PwaRegister";
+import { DeviceLockOverlay } from "@/components/DeviceLockOverlay";
+import { DeviceSecurityModal } from "@/components/DeviceSecurityModal";
 import {
   applyBrandToDocument,
   BRAND_KEYS,
@@ -33,6 +37,20 @@ import {
   getBrandMeta,
 } from "@/lib/brand";
 import type { BrandKey } from "@/lib/brand";
+import {
+  clearSavedDeviceHint,
+  dismissBiometricPrompt,
+  INACTIVITY_LOCK_MS,
+  isBiometricPromptDismissed,
+  isPlatformBiometricSupported,
+  readAppLockedState,
+  readLastActivity,
+  readSavedDeviceHint,
+  touchLastActivity,
+  updateSavedDeviceBrand,
+  writeAppLockedState,
+} from "@/lib/device-auth-client";
+import type { SavedDeviceHint } from "@/lib/device-auth-client";
 import {
   BR_STATES_META,
   DEFAULT_TIMEZONE,
@@ -56,6 +74,7 @@ import type {
   AdminUserItem,
   AiConfigStatus,
   CurrentUser,
+  DeviceCredentialItem,
   LeadItem,
   NavSection,
   PreviewReferenceItem,
@@ -177,6 +196,16 @@ export function WorkspaceShell({ initialUser, initialRateLimit }: WorkspaceShell
   const [manualRefreshing, setManualRefreshing] = useState(false);
   const [toast, setToast] = useState<{ msg: string; tone: "success" | "error" } | null>(null);
 
+  // Dispositivo salvo, desbloqueio nativo (Biometria / Face ID / Senha) e trava de inatividade (15 min)
+  const [platformBioSupported, setPlatformBioSupported] = useState(false);
+  const [userDevices, setUserDevices] = useState<DeviceCredentialItem[]>([]);
+  const [loadingDevices, setLoadingDevices] = useState(true);
+  const [savedDevice, setSavedDevice] = useState<SavedDeviceHint | null>(null);
+  const [deviceModalOpen, setDeviceModalOpen] = useState(false);
+  const [bioPromptDismissed, setBioPromptDismissed] = useState(true);
+  const [lockReason, setLockReason] = useState<"manual" | "inactivity" | null>(null);
+  const lastActivityTouchRef = useRef<number>(0);
+
   const cityPopoverRef = useRef<HTMLDivElement | null>(null);
   const searchInputRef = useRef<HTMLInputElement | null>(null);
   const sessionStorageKey = `wow_workspace_session_v2:${user.id}:${user.activeBrand}`;
@@ -199,6 +228,128 @@ export function WorkspaceShell({ initialUser, initialRateLimit }: WorkspaceShell
   useEffect(() => {
     applyBrandToDocument(user.activeBrand);
   }, [user.activeBrand]);
+
+  const fetchUserDevices = useCallback(async () => {
+    setLoadingDevices(true);
+    try {
+      const res = await fetch("/api/auth/webauthn/devices", { cache: "no-store" });
+      if (!res.ok) return;
+      const data = (await res.json()) as { devices?: DeviceCredentialItem[] };
+      const list = Array.isArray(data.devices) ? data.devices : [];
+      setUserDevices(list);
+
+      const localHint = readSavedDeviceHint();
+      if (localHint && localHint.userId === user.id) {
+        const stillValid = list.some((d) => d.credentialId === localHint.credentialId);
+        if (!stillValid) {
+          clearSavedDeviceHint();
+          setSavedDevice(null);
+          setLockReason(null);
+        } else {
+          setSavedDevice(localHint);
+        }
+      }
+    } catch {
+      // ignora erro temporário de rede
+    } finally {
+      setLoadingDevices(false);
+    }
+  }, [user.id]);
+
+  // Inicializa suporte a biometria, dispositivos salvos e estado de bloqueio
+  useEffect(() => {
+    let active = true;
+    const localHint = readSavedDeviceHint();
+    if (localHint && localHint.userId === user.id) {
+      setSavedDevice(localHint);
+    }
+    setBioPromptDismissed(isBiometricPromptDismissed(user.id));
+
+    void isPlatformBiometricSupported().then((supported) => {
+      if (active) setPlatformBioSupported(supported);
+    });
+
+    void fetchUserDevices();
+
+    return () => {
+      active = false;
+    };
+  }, [fetchUserDevices, user.id]);
+
+  const isCurrentDeviceProtected = Boolean(
+    savedDevice &&
+      savedDevice.userId === user.id &&
+      userDevices.some((d) => d.credentialId === savedDevice.credentialId)
+  );
+
+  // Restaura bloqueio persistido e monitora inatividade de 15 min (sem travar ao ir rápido ao WhatsApp)
+  useEffect(() => {
+    if (!isCurrentDeviceProtected) {
+      setLockReason(null);
+      return;
+    }
+
+    const storedLock = readAppLockedState();
+    if (storedLock) {
+      setLockReason(storedLock);
+      return;
+    }
+
+    const lastAct = readLastActivity();
+    if (lastAct && Date.now() - lastAct >= INACTIVITY_LOCK_MS) {
+      writeAppLockedState("inactivity");
+      setLockReason("inactivity");
+      return;
+    }
+
+    const now = Date.now();
+    lastActivityTouchRef.current = now;
+    touchLastActivity(now);
+
+    const recordActivity = () => {
+      const ts = Date.now();
+      if (ts - lastActivityTouchRef.current < 10_000) return;
+      lastActivityTouchRef.current = ts;
+      touchLastActivity(ts);
+    };
+
+    const checkInactivity = () => {
+      const savedTs = readLastActivity() ?? lastActivityTouchRef.current;
+      if (Date.now() - savedTs >= INACTIVITY_LOCK_MS) {
+        writeAppLockedState("inactivity");
+        setLockReason("inactivity");
+      }
+    };
+
+    const onVisibility = () => {
+      if (document.visibilityState === "visible") {
+        checkInactivity();
+      }
+    };
+
+    window.addEventListener("pointerdown", recordActivity, { passive: true });
+    window.addEventListener("keydown", recordActivity, { passive: true });
+    window.addEventListener("touchstart", recordActivity, { passive: true });
+    window.addEventListener("scroll", recordActivity, { passive: true });
+    document.addEventListener("visibilitychange", onVisibility);
+    const interval = window.setInterval(checkInactivity, 30_000);
+
+    return () => {
+      window.removeEventListener("pointerdown", recordActivity);
+      window.removeEventListener("keydown", recordActivity);
+      window.removeEventListener("touchstart", recordActivity);
+      window.removeEventListener("scroll", recordActivity);
+      document.removeEventListener("visibilitychange", onVisibility);
+      window.clearInterval(interval);
+    };
+  }, [isCurrentDeviceProtected, lockReason]);
+
+  const handleLockNow = () => {
+    if (!isCurrentDeviceProtected) return;
+    writeAppLockedState("manual");
+    setLockReason("manual");
+    setMobileMenuOpen(false);
+  };
 
   useEffect(() => {
     try {
@@ -904,6 +1055,10 @@ export function WorkspaceShell({ initialUser, initialRateLimit }: WorkspaceShell
       setLeadsLoading(true);
 
       applyBrandToDocument(resolved);
+      updateSavedDeviceBrand(user.id, resolved);
+      setSavedDevice((prev) =>
+        prev && prev.userId === user.id ? { ...prev, activeBrand: resolved } : prev
+      );
       setUser((prev) => ({ ...prev, activeBrand: resolved }));
       setMobileMenuOpen(false);
       notify(`Ambiente alternado para ${getBrandMeta(resolved).name}.`);
@@ -915,6 +1070,8 @@ export function WorkspaceShell({ initialUser, initialRateLimit }: WorkspaceShell
   };
 
   const handleLogout = async () => {
+    writeAppLockedState(null);
+    setLockReason(null);
     try {
       window.sessionStorage.removeItem(sessionStorageKey);
     } catch {
@@ -1126,15 +1283,48 @@ export function WorkspaceShell({ initialUser, initialRateLimit }: WorkspaceShell
                 </div>
               </div>
             </div>
-            <button
-              type="button"
-              onClick={() => void handleLogout()}
-              title="Sair da sessão"
-              aria-label="Sair da sessão"
-              className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-subtle bg-canvas text-ink-secondary transition-colors hover:border-danger-brand/40 hover:bg-danger-brand/10 hover:text-danger-brand"
-            >
-              <LogOut className="h-3.5 w-3.5" />
-            </button>
+            <div className="flex shrink-0 items-center gap-1">
+              <button
+                type="button"
+                onClick={() => {
+                  setDeviceModalOpen(true);
+                  setMobileMenuOpen(false);
+                }}
+                title={
+                  isCurrentDeviceProtected
+                    ? "Desbloqueio do dispositivo ativo — gerenciar aparelhos"
+                    : "Ativar desbloqueio com biometria, Face ID ou senha do aparelho"
+                }
+                aria-label="Gerenciar desbloqueio do dispositivo"
+                className={`relative flex h-8 w-8 items-center justify-center rounded-lg border transition-colors ${
+                  isCurrentDeviceProtected
+                    ? "border-emerald-brand/40 bg-emerald-brand/12 text-emerald-brand hover:bg-emerald-brand/20"
+                    : "border-subtle bg-canvas text-ink-secondary hover:border-strong hover:text-ink"
+                }`}
+              >
+                <Fingerprint className="h-3.5 w-3.5" />
+              </button>
+              {isCurrentDeviceProtected && (
+                <button
+                  type="button"
+                  onClick={handleLockNow}
+                  title="Bloquear tela agora"
+                  aria-label="Bloquear tela agora"
+                  className="flex h-8 w-8 items-center justify-center rounded-lg border border-subtle bg-canvas text-ink-secondary transition-colors hover:border-crimson/50 hover:text-crimson"
+                >
+                  <Lock className="h-3.5 w-3.5" />
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => void handleLogout()}
+                title="Sair da sessão"
+                aria-label="Sair da sessão"
+                className="flex h-8 w-8 items-center justify-center rounded-lg border border-subtle bg-canvas text-ink-secondary transition-colors hover:border-danger-brand/40 hover:bg-danger-brand/10 hover:text-danger-brand"
+              >
+                <LogOut className="h-3.5 w-3.5" />
+              </button>
+            </div>
           </div>
         </div>
       </aside>
@@ -1462,6 +1652,49 @@ export function WorkspaceShell({ initialUser, initialRateLimit }: WorkspaceShell
 
         {/* 3. ÁREA CENTRAL */}
         <main className="mx-auto w-full max-w-7xl flex-1 px-3 py-4 pb-8 sm:px-5 sm:py-6 lg:px-6">
+          {/* Convite discreto para ativar desbloqueio por biometria / Face ID / senha do aparelho */}
+          {platformBioSupported &&
+            !loadingDevices &&
+            !isCurrentDeviceProtected &&
+            !bioPromptDismissed && (
+              <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-subtle bg-surface px-4 py-3 text-xs">
+                <div className="flex min-w-0 items-center gap-2.5">
+                  <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-crimson/15 text-crimson">
+                    <Fingerprint className="h-4 w-4" />
+                  </span>
+                  <div className="min-w-0">
+                    <div className="font-semibold text-ink">
+                      Salvar acesso neste dispositivo
+                    </div>
+                    <p className="text-[11px] text-ink-secondary">
+                      Desbloqueie com biometria, Face ID ou a senha do celular sem redigitar o PIN toda vez.
+                    </p>
+                  </div>
+                </div>
+                <div className="flex shrink-0 items-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => setDeviceModalOpen(true)}
+                    className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-crimson px-3 text-xs font-semibold text-ink hover:bg-crimson-hover"
+                  >
+                    <Fingerprint className="h-3.5 w-3.5" />
+                    Ativar agora
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      dismissBiometricPrompt(user.id);
+                      setBioPromptDismissed(true);
+                    }}
+                    aria-label="Dispensar aviso"
+                    className="flex h-8 w-8 items-center justify-center rounded-lg text-ink-muted hover:bg-hover hover:text-ink"
+                  >
+                    <X className="h-4 w-4" />
+                  </button>
+                </div>
+              </div>
+            )}
+
           {isLeadScreen && (
             <LeadsWorkspaceView
               mode={activeNav as "regional" | "free" | "mine"}
@@ -1608,6 +1841,42 @@ export function WorkspaceShell({ initialUser, initialRateLimit }: WorkspaceShell
           void refreshAll();
         }}
       />
+
+      {/* MODAL DE SEGURANÇA & DISPOSITIVOS SALVOS */}
+      <DeviceSecurityModal
+        open={deviceModalOpen}
+        user={user}
+        platformSupported={platformBioSupported}
+        devices={userDevices}
+        savedDevice={savedDevice}
+        loadingDevices={loadingDevices}
+        onClose={() => setDeviceModalOpen(false)}
+        onRefreshDevices={fetchUserDevices}
+        onSavedDeviceChange={(hint) => {
+          setSavedDevice(hint);
+          if (hint) {
+            setBioPromptDismissed(true);
+            touchLastActivity();
+          }
+        }}
+        onLockNow={handleLockNow}
+        onNotify={notify}
+      />
+
+      {/* TELA DE BLOQUEIO DO DISPOSITIVO (MANUAL OU 15 MIN INATIVIDADE) */}
+      {lockReason && isCurrentDeviceProtected && savedDevice && (
+        <DeviceLockOverlay
+          reason={lockReason}
+          user={user}
+          savedDevice={savedDevice}
+          onUnlock={() => {
+            setLockReason(null);
+            lastActivityTouchRef.current = Date.now();
+            touchLastActivity();
+          }}
+          onRevokedOrLogout={handleLogout}
+        />
+      )}
 
       {/* TOAST */}
       {toast && (

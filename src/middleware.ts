@@ -95,6 +95,8 @@ export async function middleware(request: NextRequest) {
     pathname === "/api/auth/login" ||
     pathname === "/api/auth/logout" ||
     pathname === "/api/auth/status" ||
+    pathname === "/api/auth/webauthn/login/options" ||
+    pathname === "/api/auth/webauthn/login/verify" ||
     pathname.startsWith("/api/previews/public/")
   ) {
     return NextResponse.next();

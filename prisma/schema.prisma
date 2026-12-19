@@ -23,13 +23,14 @@ model User {
   createdAt          DateTime @default(now())
   updatedAt          DateTime @updatedAt
 
-  leads          Lead[]
-  sales          Sale[]         @relation("SellerSales")
-  reviewedSales  Sale[]         @relation("ReviewedSales")
-  loginAttempts  LoginAttempt[]
-  sitePreviews   SitePreview[]
-  leadActivities LeadActivity[]
-  proposals      Proposal[]
+  leads             Lead[]
+  sales             Sale[]             @relation("SellerSales")
+  reviewedSales     Sale[]             @relation("ReviewedSales")
+  loginAttempts     LoginAttempt[]
+  deviceCredentials DeviceCredential[]
+  sitePreviews      SitePreview[]
+  leadActivities    LeadActivity[]
+  proposals         Proposal[]
 
   @@index([role, active])
   @@index([brandAccess, active])
@@ -58,6 +59,35 @@ model LoginAttempt {
 
   @@index([ip, createdAt])
   @@index([createdAt])
+}
+
+model DeviceCredential {
+  id           String    @id @default(cuid())
+  credentialId String    @unique // Base64URL WebAuthn credential ID
+  userId       String
+  user         User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  publicKey    String    // Base64URL COSE public key
+  counter      Int       @default(0)
+  transports   String    @default("[]") // JSON array de transports WebAuthn
+  deviceName   String    // Ex: "iPhone (Safari)", "Android (Chrome)"
+  deviceType   String    @default("singleDevice")
+  backedUp     Boolean   @default(false)
+  lastUsedAt   DateTime?
+  createdAt    DateTime  @default(now())
+
+  @@index([userId, createdAt])
+}
+
+model WebAuthnChallenge {
+  id        String   @id @default(cuid())
+  challenge String
+  type      String   // "REGISTRATION" | "AUTHENTICATION"
+  userId    String?
+  ip        String?
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+
+  @@index([expiresAt])
 }
 
 model Lead {

@@ -2,34 +2,69 @@
 
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
+import { startAuthentication } from "@simplewebauthn/browser";
+import type { PublicKeyCredentialRequestOptionsJSON } from "@simplewebauthn/browser";
 import {
   AlertTriangle,
   ArrowRight,
+  Fingerprint,
+  KeyRound,
   Lock,
   ShieldAlert,
   ShieldCheck,
+  Smartphone,
+  Trash2,
 } from "lucide-react";
 import { BrandLogo } from "@/components/BrandLogo";
 import { ThemeToggle } from "@/components/ThemeToggle";
 import { applyBrandToDocument } from "@/lib/brand";
 import type { BrandKey } from "@/lib/brand";
 import { formatCountdown } from "@/lib/constants";
-import type { RateLimitInfo } from "@/types/crm";
+import {
+  clearSavedDeviceHint,
+  formatWebAuthnError,
+  isPlatformBiometricSupported,
+  readSavedDeviceHint,
+  saveDeviceHint,
+  touchLastActivity,
+  writeAppLockedState,
+} from "@/lib/device-auth-client";
+import type { SavedDeviceHint } from "@/lib/device-auth-client";
+import type { RateLimitInfo, UserRole } from "@/types/crm";
 
 export default function LoginPage() {
   const router = useRouter();
   const [digits, setDigits] = useState<string[]>(["", "", "", "", "", ""]);
   const [activeIndex, setActiveIndex] = useState<number>(0);
   const [loading, setLoading] = useState(false);
+  const [deviceLoading, setDeviceLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [shakeKey, setShakeKey] = useState(0);
   const [rateLimit, setRateLimit] = useState<RateLimitInfo | null>(null);
   const [countdown, setCountdown] = useState(0);
 
+  const [savedDevice, setSavedDevice] = useState<SavedDeviceHint | null>(null);
+  const [platformBioSupported, setPlatformBioSupported] = useState(false);
+  const [authMode, setAuthMode] = useState<"device" | "pin">("pin");
+
   const inputRefs = useRef<Array<HTMLInputElement | null>>([]);
 
   useEffect(() => {
     let active = true;
+
+    const hint = readSavedDeviceHint();
+    if (hint) {
+      setSavedDevice(hint);
+    }
+
+    void isPlatformBiometricSupported().then((supported) => {
+      if (!active) return;
+      setPlatformBioSupported(supported);
+      if (supported && hint) {
+        setAuthMode("device");
+      }
+    });
+
     fetch("/api/auth/status", { cache: "no-store" })
       .then((res) => (res.ok ? res.json() : null))
       .then((data: { rateLimit?: RateLimitInfo } | null) => {
@@ -65,12 +100,122 @@ export default function LoginPage() {
   }, [countdown]);
 
   useEffect(() => {
-    if (!rateLimit?.blocked) {
+    if (!rateLimit?.blocked && authMode === "pin") {
       inputRefs.current[0]?.focus();
     }
-  }, [rateLimit?.blocked]);
+  }, [authMode, rateLimit?.blocked]);
 
   const isBlocked = Boolean(rateLimit?.blocked && countdown > 0);
+
+  const handleDeviceUnlock = useCallback(async () => {
+    if (deviceLoading || loading || isBlocked || !savedDevice) return;
+    setDeviceLoading(true);
+    setErrorMsg(null);
+
+    try {
+      const optRes = await fetch("/api/auth/webauthn/login/options", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ credentialId: savedDevice.credentialId }),
+      });
+
+      const optData = (await optRes.json()) as {
+        options?: PublicKeyCredentialRequestOptionsJSON;
+        challengeId?: string;
+        revoked?: boolean;
+        rateLimit?: RateLimitInfo;
+        error?: string;
+      };
+
+      if (!optRes.ok || !optData.options || !optData.challengeId) {
+        if (optData.rateLimit) {
+          setRateLimit(optData.rateLimit);
+          if (optData.rateLimit.blocked) {
+            setCountdown(optData.rateLimit.remainingSeconds);
+          }
+        }
+        if (optData.revoked || optRes.status === 410) {
+          clearSavedDeviceHint();
+          setSavedDevice(null);
+          setAuthMode("pin");
+        }
+        setErrorMsg(
+          optData.error || "Não foi possível iniciar o desbloqueio neste dispositivo."
+        );
+        return;
+      }
+
+      const assertion = await startAuthentication({ optionsJSON: optData.options });
+
+      const verifyRes = await fetch("/api/auth/webauthn/login/verify", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          challengeId: optData.challengeId,
+          response: assertion,
+        }),
+      });
+
+      const verifyData = (await verifyRes.json()) as {
+        error?: string;
+        revoked?: boolean;
+        rateLimit?: RateLimitInfo;
+        deviceName?: string;
+        credentialId?: string;
+        user?: {
+          id: string;
+          name: string;
+          role: UserRole;
+          activeBrand?: BrandKey;
+        };
+      };
+
+      if (!verifyRes.ok || !verifyData.user) {
+        if (verifyData.rateLimit) {
+          setRateLimit(verifyData.rateLimit);
+          if (verifyData.rateLimit.blocked) {
+            setCountdown(verifyData.rateLimit.remainingSeconds);
+          }
+        }
+        if (verifyData.revoked || verifyRes.status === 410) {
+          clearSavedDeviceHint();
+          setSavedDevice(null);
+          setAuthMode("pin");
+        }
+        setErrorMsg(verifyData.error || "Falha ao validar o desbloqueio do dispositivo.");
+        return;
+      }
+
+      const activeBrand: BrandKey = verifyData.user.activeBrand ?? "WOW";
+      saveDeviceHint({
+        ...savedDevice,
+        userId: verifyData.user.id,
+        userName: verifyData.user.name,
+        role: verifyData.user.role,
+        activeBrand,
+        deviceName: verifyData.deviceName || savedDevice.deviceName,
+        credentialId: verifyData.credentialId || savedDevice.credentialId,
+      });
+
+      writeAppLockedState(null);
+      touchLastActivity();
+      applyBrandToDocument(activeBrand);
+
+      router.replace("/");
+      router.refresh();
+    } catch (err) {
+      setErrorMsg(formatWebAuthnError(err));
+    } finally {
+      setDeviceLoading(false);
+    }
+  }, [deviceLoading, isBlocked, loading, router, savedDevice]);
+
+  const handleForgetDevice = () => {
+    clearSavedDeviceHint();
+    setSavedDevice(null);
+    setErrorMsg(null);
+    setAuthMode("pin");
+  };
 
   const submitPin = useCallback(
     async (pinValue: string) => {
@@ -108,6 +253,8 @@ export default function LoginPage() {
           return;
         }
 
+        writeAppLockedState(null);
+        touchLastActivity();
         if (data.user?.activeBrand) {
           applyBrandToDocument(data.user.activeBrand);
         }
@@ -198,6 +345,7 @@ export default function LoginPage() {
   };
 
   const filledCount = digits.filter(Boolean).length;
+  const showDeviceMode = Boolean(savedDevice && platformBioSupported && authMode === "device");
 
   return (
     <main className="wow-grid-bg pt-safe-header flex min-h-dvh flex-col items-center justify-center bg-canvas px-4 py-10">
@@ -208,21 +356,13 @@ export default function LoginPage() {
         </div>
 
         <section
-          aria-label="Autenticação por PIN"
+          aria-label={showDeviceMode ? "Desbloqueio do dispositivo" : "Autenticação por PIN"}
           className="wow-panel relative overflow-hidden rounded-2xl border border-subtle bg-surface p-6 sm:p-8"
         >
           <div
             aria-hidden="true"
             className="absolute inset-x-0 top-0 h-[2px] bg-crimson"
           />
-          <div className="mb-6">
-            <h1 className="font-display text-2xl font-bold tracking-tight text-ink">
-              Acesso ao painel
-            </h1>
-            <p className="mt-1.5 text-sm leading-relaxed text-ink-secondary">
-              Informe seu PIN individual de 6 dígitos para abrir sua sessão.
-            </p>
-          </div>
 
           {isBlocked ? (
             <div
@@ -247,83 +387,196 @@ export default function LoginPage() {
                 Um administrador pode liberar seu IP imediatamente em Configurações.
               </p>
             </div>
-          ) : (
-            <form
-              onSubmit={(e) => {
-                e.preventDefault();
-                void submitPin(digits.join(""));
-              }}
-              className="space-y-5"
-            >
+          ) : showDeviceMode && savedDevice ? (
+            <div className="space-y-5">
               <div>
-                <div className="mb-2 flex items-center justify-between">
-                  <label htmlFor="pin-digit-0" className="text-xs font-medium text-ink-secondary">
-                    PIN de acesso
-                  </label>
-                  <span className="font-mono text-xs text-ink-muted tabular-nums">
-                    {filledCount}/6
-                  </span>
-                </div>
-
-                <div
-                  key={shakeKey}
-                  className={`grid grid-cols-6 gap-2 sm:gap-2.5 ${
-                    shakeKey > 0 ? "animate-pin-shake" : ""
-                  }`}
-                >
-                  {digits.map((digit, index) => (
-                    <input
-                      key={index}
-                      id={`pin-digit-${index}`}
-                      ref={(el) => {
-                        inputRefs.current[index] = el;
-                      }}
-                      type="password"
-                      inputMode="numeric"
-                      pattern="[0-9]*"
-                      maxLength={6}
-                      autoComplete="one-time-code"
-                      aria-label={`Dígito ${index + 1} do PIN`}
-                      disabled={isBlocked || loading}
-                      value={digit}
-                      onFocus={() => setActiveIndex(index)}
-                      onChange={(e) => handleDigitChange(index, e.target.value)}
-                      onKeyDown={(e) => handleKeyDown(index, e)}
-                      className={`h-14 w-full rounded-xl border bg-canvas text-center font-mono text-xl font-semibold text-ink transition-colors ${
-                        errorMsg
-                          ? "border-danger-brand/80"
-                          : activeIndex === index
-                            ? "border-crimson"
-                            : digit
-                              ? "border-strong"
-                              : "border-subtle hover:border-strong"
-                      }`}
-                    />
-                  ))}
-                </div>
+                <h1 className="font-display text-2xl font-bold tracking-tight text-ink">
+                  Desbloquear acesso
+                </h1>
+                <p className="mt-1.5 text-sm leading-relaxed text-ink-secondary">
+                  Use a biometria, Face ID ou a senha de desbloqueio deste aparelho.
+                </p>
               </div>
 
-              <div className="min-h-5" aria-live="polite">
-                {errorMsg && (
-                  <div
-                    role="alert"
-                    className="flex items-start gap-2 rounded-xl border border-danger-brand/35 bg-danger-brand/10 px-3.5 py-2.5 text-xs text-danger-brand"
-                  >
-                    <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
-                    <span>{errorMsg}</span>
+              {/* Cartão do usuário salvo neste aparelho */}
+              <div className="flex items-center gap-3.5 rounded-xl border border-subtle bg-canvas p-4">
+                <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-crimson/15 font-display text-lg font-bold text-crimson">
+                  {savedDevice.userName.slice(0, 1).toUpperCase()}
+                </span>
+                <div className="min-w-0 flex-1">
+                  <div className="truncate text-sm font-semibold text-ink">
+                    {savedDevice.userName}
                   </div>
-                )}
+                  <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-xs text-ink-muted">
+                    <Smartphone className="h-3.5 w-3.5 shrink-0 text-emerald-brand" />
+                    <span className="truncate">{savedDevice.deviceName}</span>
+                  </div>
+                </div>
+                <span className="rounded-md bg-emerald-brand/15 px-2 py-0.5 text-[10px] font-semibold text-emerald-brand">
+                  Salvo
+                </span>
               </div>
+
+              {errorMsg && (
+                <div
+                  role="alert"
+                  className="flex items-start gap-2 rounded-xl border border-danger-brand/35 bg-danger-brand/10 px-3.5 py-2.5 text-xs text-danger-brand"
+                >
+                  <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
+                  <span>{errorMsg}</span>
+                </div>
+              )}
 
               <button
-                type="submit"
-                disabled={loading || isBlocked || filledCount !== 6}
-                className="wow-cta flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-crimson px-4 text-sm font-semibold text-ink transition-colors hover:bg-crimson-hover active:translate-y-px disabled:cursor-not-allowed disabled:opacity-45"
+                type="button"
+                disabled={deviceLoading}
+                onClick={() => void handleDeviceUnlock()}
+                className="wow-cta flex h-12 w-full items-center justify-center gap-2.5 rounded-xl bg-crimson px-4 text-sm font-semibold text-ink transition-colors hover:bg-crimson-hover active:translate-y-px disabled:cursor-not-allowed disabled:opacity-50"
               >
-                <span>{loading ? "Validando acesso…" : "Acessar CRM"}</span>
-                {!loading && <ArrowRight className="h-4 w-4" />}
+                <Fingerprint className="h-5 w-5" />
+                <span>
+                  {deviceLoading
+                    ? "Aguardando desbloqueio…"
+                    : "Desbloquear com Biometria / Senha"}
+                </span>
               </button>
-            </form>
+
+              <div className="grid grid-cols-2 gap-2 pt-1">
+                <button
+                  type="button"
+                  disabled={deviceLoading}
+                  onClick={() => {
+                    setErrorMsg(null);
+                    setAuthMode("pin");
+                  }}
+                  className="inline-flex h-10 items-center justify-center gap-1.5 rounded-xl border border-subtle bg-canvas px-3 text-xs font-medium text-ink transition-colors hover:border-strong hover:bg-hover"
+                >
+                  <KeyRound className="h-3.5 w-3.5 text-crimson" />
+                  Entrar com PIN
+                </button>
+                <button
+                  type="button"
+                  disabled={deviceLoading}
+                  onClick={handleForgetDevice}
+                  className="inline-flex h-10 items-center justify-center gap-1.5 rounded-xl border border-subtle bg-canvas px-3 text-xs font-medium text-ink-secondary transition-colors hover:border-danger-brand/40 hover:text-danger-brand"
+                >
+                  <Trash2 className="h-3.5 w-3.5" />
+                  Esquecer aparelho
+                </button>
+              </div>
+            </div>
+          ) : (
+            <>
+              <div className="mb-6">
+                <h1 className="font-display text-2xl font-bold tracking-tight text-ink">
+                  Acesso ao painel
+                </h1>
+                <p className="mt-1.5 text-sm leading-relaxed text-ink-secondary">
+                  Informe seu PIN individual de 6 dígitos para abrir sua sessão.
+                </p>
+              </div>
+
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  void submitPin(digits.join(""));
+                }}
+                className="space-y-5"
+              >
+                <div>
+                  <div className="mb-2 flex items-center justify-between">
+                    <label
+                      htmlFor="pin-digit-0"
+                      className="text-xs font-medium text-ink-secondary"
+                    >
+                      PIN de acesso
+                    </label>
+                    <span className="font-mono text-xs text-ink-muted tabular-nums">
+                      {filledCount}/6
+                    </span>
+                  </div>
+
+                  <div
+                    key={shakeKey}
+                    className={`grid grid-cols-6 gap-2 sm:gap-2.5 ${
+                      shakeKey > 0 ? "animate-pin-shake" : ""
+                    }`}
+                  >
+                    {digits.map((digit, index) => (
+                      <input
+                        key={index}
+                        id={`pin-digit-${index}`}
+                        ref={(el) => {
+                          inputRefs.current[index] = el;
+                        }}
+                        type="password"
+                        inputMode="numeric"
+                        pattern="[0-9]*"
+                        maxLength={6}
+                        autoComplete="one-time-code"
+                        aria-label={`Dígito ${index + 1} do PIN`}
+                        disabled={isBlocked || loading}
+                        value={digit}
+                        onFocus={() => setActiveIndex(index)}
+                        onChange={(e) => handleDigitChange(index, e.target.value)}
+                        onKeyDown={(e) => handleKeyDown(index, e)}
+                        className={`h-14 w-full rounded-xl border bg-canvas text-center font-mono text-xl font-semibold text-ink transition-colors ${
+                          errorMsg
+                            ? "border-danger-brand/80"
+                            : activeIndex === index
+                              ? "border-crimson"
+                              : digit
+                                ? "border-strong"
+                                : "border-subtle hover:border-strong"
+                        }`}
+                      />
+                    ))}
+                  </div>
+                </div>
+
+                <div className="min-h-5" aria-live="polite">
+                  {errorMsg && (
+                    <div
+                      role="alert"
+                      className="flex items-start gap-2 rounded-xl border border-danger-brand/35 bg-danger-brand/10 px-3.5 py-2.5 text-xs text-danger-brand"
+                    >
+                      <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
+                      <span>{errorMsg}</span>
+                    </div>
+                  )}
+                </div>
+
+                <button
+                  type="submit"
+                  disabled={loading || isBlocked || filledCount !== 6}
+                  className="wow-cta flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-crimson px-4 text-sm font-semibold text-ink transition-colors hover:bg-crimson-hover active:translate-y-px disabled:cursor-not-allowed disabled:opacity-45"
+                >
+                  <span>{loading ? "Validando acesso…" : "Acessar CRM"}</span>
+                  {!loading && <ArrowRight className="h-4 w-4" />}
+                </button>
+
+                {savedDevice && platformBioSupported && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setErrorMsg(null);
+                      setAuthMode("device");
+                    }}
+                    className="flex h-10 w-full items-center justify-center gap-2 rounded-xl border border-subtle bg-canvas px-4 text-xs font-medium text-ink transition-colors hover:border-strong hover:bg-hover"
+                  >
+                    <Fingerprint className="h-4 w-4 text-crimson" />
+                    Voltar para desbloqueio de {savedDevice.userName}
+                  </button>
+                )}
+
+                {!savedDevice && platformBioSupported && (
+                  <p className="flex items-center justify-center gap-1.5 text-center text-[11px] text-ink-muted">
+                    <Fingerprint className="h-3.5 w-3.5 shrink-0 text-crimson" />
+                    Após entrar, ative o desbloqueio por biometria, Face ID ou senha do aparelho.
+                  </p>
+                )}
+              </form>
+            </>
           )}
 
           <div className="mt-6 flex items-center justify-between border-t border-subtle pt-4 text-xs text-ink-muted">

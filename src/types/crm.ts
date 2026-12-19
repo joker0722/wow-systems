@@ -242,6 +242,16 @@ export type SitePreviewItem = {
   } | null;
 };
 
+export type DeviceCredentialItem = {
+  id: string;
+  credentialId: string;
+  deviceName: string;
+  deviceType?: string;
+  backedUp?: boolean;
+  lastUsedAt: string | null;
+  createdAt: string;
+};
+
 export type AdminUserItem = {
   id: string;
   name: string;
@@ -252,9 +262,16 @@ export type AdminUserItem = {
   monthlyRevenueGoal?: number;
   commissionPct?: number;
   createdAt: string;
+  deviceCredentials?: Array<{
+    id: string;
+    deviceName: string;
+    lastUsedAt: string | null;
+    createdAt: string;
+  }>;
   _count?: {
     leads: number;
     sales: number;
+    deviceCredentials?: number;
   };
 };
 
