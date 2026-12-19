@@ -17,6 +17,7 @@ import {
   Zap,
 } from "lucide-react";
 import {
+  classifyBrazilianPhone,
   computeLeadScore,
   formatBRL,
   formatFollowUpShort,
@@ -34,8 +35,10 @@ type LeadsWorkspaceViewProps = {
   leads: LeadItem[];
   kpis: WorkspaceKpis;
   loading: boolean;
-  difficultyTab: "all" | "no_site" | "old_site" | "no_whatsapp";
-  onChangeDifficultyTab: (tab: "all" | "no_site" | "old_site" | "no_whatsapp") => void;
+  difficultyTab: "all" | "no_site" | "old_site" | "no_whatsapp" | "whatsapp_only";
+  onChangeDifficultyTab: (
+    tab: "all" | "no_site" | "old_site" | "no_whatsapp" | "whatsapp_only"
+  ) => void;
   mineFilter:
     | "all"
     | "follow_ups"
@@ -339,9 +342,10 @@ export function LeadsWorkspaceView({
             {(
               [
                 { id: "all", label: "Todos" },
+                { id: "whatsapp_only", label: "Só WhatsApp" },
                 { id: "no_site", label: "Sem Site" },
                 { id: "old_site", label: "Site Antigo" },
-                { id: "no_whatsapp", label: "Sem WhatsApp" },
+                { id: "no_whatsapp", label: "Fixo / Sem WhatsApp" },
               ] as const
             ).map((tab) => (
               <button
@@ -505,9 +509,27 @@ export function LeadsWorkspaceView({
                       className="flex items-center justify-between gap-2 pt-1"
                       onClick={(e) => e.stopPropagation()}
                     >
-                      <span className="font-mono text-xs text-ink-muted tabular-nums">
-                        {formatPhoneBR(lead.phone)}
-                      </span>
+                      <div className="flex items-center gap-1.5">
+                        <span className="font-mono text-xs text-ink-muted tabular-nums">
+                          {formatPhoneBR(lead.phone)}
+                        </span>
+                        {(() => {
+                          const pInfo = classifyBrazilianPhone(lead.phone);
+                          return (
+                            <span
+                              className={`rounded px-1.5 py-0.5 text-[10px] font-semibold ${
+                                pInfo.type === "MOBILE"
+                                  ? "bg-emerald-brand/15 text-emerald-brand"
+                                  : pInfo.type === "LANDLINE"
+                                    ? "bg-amber-brand/15 text-amber-brand"
+                                    : "bg-elevated text-ink-muted"
+                              }`}
+                            >
+                              {pInfo.shortLabel}
+                            </span>
+                          );
+                        })()}
+                      </div>
 
                       {isAvailable ? (
                         <button
@@ -620,6 +642,22 @@ export function LeadsWorkspaceView({
                                 <span className="whitespace-nowrap font-mono text-ink-muted tabular-nums">
                                   {formatPhoneBR(lead.phone)}
                                 </span>
+                                {(() => {
+                                  const pInfo = classifyBrazilianPhone(lead.phone);
+                                  return (
+                                    <span
+                                      className={`rounded px-1.5 py-0.5 text-[10px] font-semibold ${
+                                        pInfo.type === "MOBILE"
+                                          ? "bg-emerald-brand/15 text-emerald-brand"
+                                          : pInfo.type === "LANDLINE"
+                                            ? "bg-amber-brand/15 text-amber-brand"
+                                            : "bg-elevated text-ink-muted"
+                                      }`}
+                                    >
+                                      {pInfo.shortLabel}
+                                    </span>
+                                  );
+                                })()}
                               </div>
                             </div>
                           </div>

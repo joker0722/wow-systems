@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { requireAuth } from "@/lib/auth";
+import { classifyBrazilianPhone } from "@/lib/constants";
 import { checkUserAiRateLimit, prospectLeadsWithGemini } from "@/lib/gemini";
 import { searchOsmRealLeads } from "@/lib/osm-places";
 import { normalizePhoneDigits, validateSameOrigin } from "@/lib/security";
@@ -98,7 +99,11 @@ export async function POST(request: NextRequest) {
     ? geminiRaw.filter((l) => !l.hasWebsite)
     : geminiRaw;
 
-  const merged: Array<{ item: DiscoveredLeadCandidate; source: "osm" | "gemini"; hasPhone: boolean }> = [];
+  const merged: Array<{
+    item: DiscoveredLeadCandidate;
+    source: "osm" | "gemini";
+    phoneRank: number;
+  }> = [];
   const seenNames = new Set<string>(
     excludeNames.map((n) => n.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]/g, ""))
   );
@@ -113,7 +118,10 @@ export async function POST(request: NextRequest) {
         .toLowerCase()
         .replace(/[^a-z0-9]/g, "");
       const digits = normalizePhoneDigits(item.phone);
-      const phoneKey = digits.length >= 8 && !/^0+$/.test(digits) ? digits.slice(-10) : null;
+      const phoneInfo = classifyBrazilianPhone(digits);
+      const phoneKey = phoneInfo.type !== "NONE" ? digits.slice(-10) : null;
+      const phoneRank =
+        phoneInfo.type === "MOBILE" ? 2 : phoneInfo.type === "LANDLINE" ? 1 : 0;
 
       if (seenNames.has(nameKey) || seenNames.has(pureNameKey)) continue;
       if (phoneKey && seenPhones.has(phoneKey)) continue;
@@ -121,16 +129,36 @@ export async function POST(request: NextRequest) {
       seenNames.add(nameKey);
       seenNames.add(pureNameKey);
       if (phoneKey) seenPhones.add(phoneKey);
-      merged.push({ item, source, hasPhone: Boolean(phoneKey) });
+
+      // Garante tag correta de Fixo vs WhatsApp também nos leads vindos da IA
+      const cleanDiffs = item.difficulties.filter(
+        (d) =>
+          !(
+            phoneInfo.type === "MOBILE" &&
+            /fixo|sem whatsapp/i.test(d)
+          )
+      );
+      if (
+        phoneInfo.type === "LANDLINE" &&
+        !cleanDiffs.some((d) => /fixo|whatsapp/i.test(d))
+      ) {
+        cleanDiffs.push("Telefone Fixo (Sem WhatsApp)");
+      }
+
+      merged.push({
+        item: { ...item, difficulties: cleanDiffs },
+        source,
+        phoneRank,
+      });
     }
   };
 
-  // Intercala resultados priorizando empresas reais com telefone + sem site
+  // Intercala resultados priorizando empresas com Celular/WhatsApp real + sem site
   pushUnique(osmLeads, "osm");
   pushUnique(geminiLeads, "gemini");
 
   merged.sort((a, b) => {
-    if (a.hasPhone !== b.hasPhone) return a.hasPhone ? -1 : 1;
+    if (a.phoneRank !== b.phoneRank) return b.phoneRank - a.phoneRank;
     if (a.item.hasWebsite !== b.item.hasWebsite) return a.item.hasWebsite ? 1 : -1;
     return 0;
   });

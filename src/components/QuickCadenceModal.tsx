@@ -15,6 +15,7 @@ import {
 import {
   buildWhatsAppDeepLink,
   buildWhatsAppUrl,
+  classifyBrazilianPhone,
   formatPhoneBR,
   getGreetingByTimezone,
   interpolateScript,
@@ -302,10 +303,30 @@ export function QuickCadenceModal({
             </div>
 
             <div className="mt-3 flex flex-wrap items-center gap-3 text-xs text-ink-secondary">
-              <span className="inline-flex items-center gap-1 font-mono text-ink">
-                <Phone className="h-3.5 w-3.5 text-emerald-brand" />
-                {formatPhoneBR(currentLead.phone)}
-              </span>
+              {(() => {
+                const pInfo = classifyBrazilianPhone(currentLead.phone);
+                return (
+                  <span className="inline-flex items-center gap-1.5 font-mono text-ink">
+                    <Phone
+                      className={`h-3.5 w-3.5 ${
+                        pInfo.type === "MOBILE" ? "text-emerald-brand" : "text-amber-brand"
+                      }`}
+                    />
+                    {formatPhoneBR(currentLead.phone)}
+                    <span
+                      className={`rounded px-1.5 py-0.5 font-sans text-[10px] font-semibold ${
+                        pInfo.type === "MOBILE"
+                          ? "bg-emerald-brand/15 text-emerald-brand"
+                          : pInfo.type === "LANDLINE"
+                            ? "bg-amber-brand/15 text-amber-brand"
+                            : "bg-elevated text-ink-muted"
+                      }`}
+                    >
+                      {pInfo.shortLabel}
+                    </span>
+                  </span>
+                );
+              })()}
               <span className="inline-flex items-center gap-1">
                 <MapPin className="h-3.5 w-3.5 text-ink-muted" />
                 {currentLead.city}/{currentLead.state}

@@ -1,3 +1,4 @@
+import { classifyBrazilianPhone } from "@/lib/constants";
 import { normalizePhoneDigits } from "@/lib/security";
 import type { DiscoveredLeadCandidate } from "@/types/crm";
 
@@ -206,7 +207,10 @@ export async function searchOsmRealLeads(params: {
   const citiesList = params.cities.slice(0, 6);
   const filters = mapNicheToOsmFilters(params.niche);
 
-  const collected: Array<{ candidate: DiscoveredLeadCandidate; hasPhone: boolean }> = [];
+  const collected: Array<{
+    candidate: DiscoveredLeadCandidate;
+    phoneRank: number;
+  }> = [];
   const seen = new Set<string>(
     (params.excludeNames ?? []).map((n) => n.trim().toLowerCase())
   );
@@ -250,7 +254,9 @@ export async function searchOsmRealLeads(params: {
         tags["phone:mobile"] ||
         "";
       const digits = normalizePhoneDigits(rawPhone);
-      const hasPhone = digits.length >= 8;
+      const phoneInfo = classifyBrazilianPhone(digits);
+      const hasPhone = phoneInfo.type !== "NONE";
+      const phoneRank = phoneInfo.type === "MOBILE" ? 2 : phoneInfo.type === "LANDLINE" ? 1 : 0;
 
       const dedupeKey = `${companyName.toLowerCase()}|${city.toLowerCase()}`;
       if (seen.has(dedupeKey)) continue;
@@ -282,21 +288,27 @@ export async function searchOsmRealLeads(params: {
       } else {
         difficulties.push("Site Antigo / Lento");
       }
-      if (!tags["contact:whatsapp"]) {
-        difficulties.push("Sem WhatsApp no mapa");
+      if (phoneInfo.type === "LANDLINE") {
+        difficulties.push("Telefone Fixo (Sem WhatsApp)");
+      } else if (phoneInfo.type === "NONE") {
+        difficulties.push("Sem WhatsApp");
       }
 
       const extraNotes = [
         "Verificado via Mapa Real (OpenStreetMap).",
         tags["contact:instagram"] ? `Instagram: ${tags["contact:instagram"]}` : null,
         tags.opening_hours ? `Horário: ${tags.opening_hours}` : null,
-        !hasPhone ? "Telefone não cadastrado no mapa — clique no Google Maps para ver o número." : null,
+        phoneInfo.type === "LANDLINE"
+          ? "Número cadastrado é telefone fixo (verifique se possui WhatsApp Business ou ligue)."
+          : !hasPhone
+            ? "Telefone não cadastrado no mapa — clique no Google Maps para ver o número."
+            : null,
       ]
         .filter(Boolean)
         .join(" ");
 
       collected.push({
-        hasPhone,
+        phoneRank,
         candidate: {
           companyName: companyName.slice(0, 140),
           niche: params.niche.slice(0, 80),
@@ -314,9 +326,9 @@ export async function searchOsmRealLeads(params: {
     }
   }
 
-  // Prioriza empresas com telefone cadastrado + sem site primeiro
+  // Prioriza celulares/WhatsApp primeiro, depois fixos, depois sem telefone; e sem site acima de com site
   collected.sort((a, b) => {
-    if (a.hasPhone !== b.hasPhone) return a.hasPhone ? -1 : 1;
+    if (a.phoneRank !== b.phoneRank) return b.phoneRank - a.phoneRank;
     if (a.candidate.hasWebsite !== b.candidate.hasWebsite) {
       return a.candidate.hasWebsite ? 1 : -1;
     }

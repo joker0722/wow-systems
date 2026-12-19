@@ -1,4 +1,5 @@
 import { prisma } from "@/lib/prisma";
+import { classifyBrazilianPhone } from "@/lib/constants";
 import { decryptSettingValue, maskApiKey } from "@/lib/gemini";
 import { normalizePhoneDigits } from "@/lib/security";
 import type { DiscoveredLeadCandidate } from "@/types/crm";
@@ -109,6 +110,12 @@ export async function searchGooglePlacesLeads(params: {
         difficulties.push("Não possui site");
       } else {
         difficulties.push("Site Antigo / Lento");
+      }
+      const phoneInfo = classifyBrazilianPhone(phone);
+      if (phoneInfo.type === "LANDLINE") {
+        difficulties.push("Telefone Fixo (Sem WhatsApp)");
+      } else if (phoneInfo.type === "NONE") {
+        difficulties.push("Sem WhatsApp");
       }
       if (typeof place.rating === "number" && place.rating < 4.3) {
         difficulties.push(`Nota ${place.rating.toFixed(1)} no Google`);

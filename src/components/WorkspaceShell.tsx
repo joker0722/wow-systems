@@ -80,7 +80,7 @@ type WorkspaceSessionSnapshot = {
   selectedState: string;
   selectedCities: string[];
   selectedNiche: string;
-  difficultyTab: "all" | "no_site" | "old_site" | "no_whatsapp";
+  difficultyTab: "all" | "no_site" | "old_site" | "no_whatsapp" | "whatsapp_only";
   mineFilter:
     | "all"
     | "follow_ups"
@@ -131,7 +131,7 @@ export function WorkspaceShell({ initialUser, initialRateLimit }: WorkspaceShell
 
   // Filtros de leads
   const [difficultyTab, setDifficultyTab] = useState<
-    "all" | "no_site" | "old_site" | "no_whatsapp"
+    "all" | "no_site" | "old_site" | "no_whatsapp" | "whatsapp_only"
   >("all");
   const [mineFilter, setMineFilter] = useState<
     "all" | "follow_ups" | "pending_contact" | "contacted" | "negotiation" | "closed_lost"

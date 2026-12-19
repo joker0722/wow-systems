@@ -186,7 +186,88 @@ export function formatPhoneBR(phone: string): string {
   if (local.length === 10) {
     return `(${local.slice(0, 2)}) ${local.slice(2, 6)}-${local.slice(6)}`;
   }
+  if (local.length === 9) {
+    return `${local.slice(0, 5)}-${local.slice(5)}`;
+  }
+  if (local.length === 8) {
+    return `${local.slice(0, 4)}-${local.slice(4)}`;
+  }
   return phone;
+}
+
+export type PhoneLineType = "MOBILE" | "LANDLINE" | "NONE";
+
+/**
+ * Classifica telefone brasileiro segundo padrão ANATEL:
+ * - Celular / WhatsApp: 11 dígitos com 3º dígito 9 (ex: 19 99233-4455) ou 9 dígitos começando com 9 (ex: 99233-4455)
+ * - Telefone Fixo: 10 dígitos (ex: 19 3467-4433), 8 dígitos começando com 2-5 (ex: 3467-4433), ou 0800/0300/400x
+ */
+export function classifyBrazilianPhone(phone: string | null | undefined): {
+  type: PhoneLineType;
+  label: string;
+  shortLabel: string;
+  isWhatsAppLikely: boolean;
+} {
+  const rawDigits = (phone || "").replace(/\D/g, "");
+  if (!rawDigits || rawDigits.length < 8 || /^0+$/.test(rawDigits)) {
+    return {
+      type: "NONE",
+      label: "Sem telefone",
+      shortLabel: "Sem tel.",
+      isWhatsAppLikely: false,
+    };
+  }
+
+  // 0800 / 0300 / 4003 / 4004 são centrais/fixos
+  if (/^(0800|0300|400\d)/.test(rawDigits)) {
+    return {
+      type: "LANDLINE",
+      label: "Telefone Fixo / Central",
+      shortLabel: "Fixo",
+      isWhatsAppLikely: false,
+    };
+  }
+
+  const local =
+    rawDigits.startsWith("55") && rawDigits.length >= 12 ? rawDigits.slice(2) : rawDigits;
+
+  // 11 dígitos (DDD + 9xxxx-xxxx) ou 9 dígitos (9xxxx-xxxx)
+  if ((local.length === 11 && local[2] === "9") || (local.length === 9 && local[0] === "9")) {
+    return {
+      type: "MOBILE",
+      label: "Celular / WhatsApp",
+      shortLabel: "WhatsApp",
+      isWhatsAppLikely: true,
+    };
+  }
+
+  // 10 dígitos (DDD + xxxx-xxxx) ou 8 dígitos (xxxx-xxxx)
+  if (local.length === 10 || local.length === 8) {
+    // Se 8 dígitos e começa com 2, 3, 4 ou 5 (ou 10 dígitos com 3º dígito 2-5) -> fixo garantido
+    const firstSubscriberDigit = local.length === 10 ? local[2] : local[0];
+    if (/[2-5]/.test(firstSubscriberDigit)) {
+      return {
+        type: "LANDLINE",
+        label: "Telefone Fixo",
+        shortLabel: "Fixo",
+        isWhatsAppLikely: false,
+      };
+    }
+    // 8/10 dígitos começando com 6-9 (formato antigo pré-9º dígito) — trata como fixo/incerto para evitar falso positivo
+    return {
+      type: "LANDLINE",
+      label: "Telefone Fixo",
+      shortLabel: "Fixo",
+      isWhatsAppLikely: false,
+    };
+  }
+
+  return {
+    type: "LANDLINE",
+    label: "Telefone Fixo",
+    shortLabel: "Fixo",
+    isWhatsAppLikely: false,
+  };
 }
 
 export function formatCountdown(totalSeconds: number): string {

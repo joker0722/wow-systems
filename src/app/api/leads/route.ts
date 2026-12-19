@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { requireAdmin, requireAuth } from "@/lib/auth";
-import { parseDifficulties } from "@/lib/constants";
+import { classifyBrazilianPhone, parseDifficulties } from "@/lib/constants";
 import {
   normalizePhoneDigits,
   sanitizeOptionalUrl,
@@ -216,7 +216,15 @@ export async function GET(request: NextRequest) {
         return joined.includes("antigo") || joined.includes("lento");
       }
       if (difficultyFilter === "no_whatsapp") {
-        return joined.includes("whatsapp");
+        const phoneInfo = classifyBrazilianPhone(lead.phone);
+        return (
+          phoneInfo.type !== "MOBILE" ||
+          joined.includes("whatsapp") ||
+          joined.includes("fixo")
+        );
+      }
+      if (difficultyFilter === "whatsapp_only") {
+        return classifyBrazilianPhone(lead.phone).type === "MOBILE";
       }
       return true;
     });

@@ -26,6 +26,7 @@ import {
 import {
   buildWhatsAppDeepLink,
   buildWhatsAppUrl,
+  classifyBrazilianPhone,
   formatFollowUpShort,
   formatPhoneBR,
   getFollowUpState,
@@ -681,30 +682,71 @@ export function LeadDetailDrawer({
 
         {/* Contato & Endereço */}
         <div className="space-y-3 py-4 text-xs">
-          <div className="flex items-center justify-between gap-2">
-            <div className="flex items-center gap-2 text-ink">
-              <Phone className="h-4 w-4 text-emerald-brand" />
-              <span className="font-mono text-sm font-medium tabular-nums">
-                {formatPhoneBR(lead.phone)}
-              </span>
-            </div>
-            <button
-              type="button"
-              onClick={async () => {
-                await navigator.clipboard.writeText(lead.phone);
-                setCopiedPhone(true);
-                setTimeout(() => setCopiedPhone(false), 1500);
-              }}
-              className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-subtle bg-canvas px-3 text-xs text-ink-secondary transition-colors hover:text-ink"
-            >
-              {copiedPhone ? (
-                <Check className="h-3.5 w-3.5 text-emerald-brand" />
-              ) : (
-                <Copy className="h-3.5 w-3.5" />
-              )}
-              {copiedPhone ? "Copiado" : "Copiar"}
-            </button>
-          </div>
+          {(() => {
+            const phoneInfo = classifyBrazilianPhone(lead.phone);
+            return (
+              <>
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex flex-wrap items-center gap-2 text-ink">
+                    <Phone
+                      className={`h-4 w-4 ${
+                        phoneInfo.type === "MOBILE"
+                          ? "text-emerald-brand"
+                          : "text-amber-brand"
+                      }`}
+                    />
+                    <span className="font-mono text-sm font-medium tabular-nums">
+                      {formatPhoneBR(lead.phone)}
+                    </span>
+                    <span
+                      className={`rounded-md px-2 py-0.5 text-[10px] font-semibold ${
+                        phoneInfo.type === "MOBILE"
+                          ? "bg-emerald-brand/15 text-emerald-brand"
+                          : phoneInfo.type === "LANDLINE"
+                            ? "bg-amber-brand/15 text-amber-brand"
+                            : "bg-elevated text-ink-muted"
+                      }`}
+                    >
+                      {phoneInfo.shortLabel}
+                    </span>
+                  </div>
+                  <div className="flex items-center gap-1.5">
+                    {phoneInfo.type === "LANDLINE" && (
+                      <a
+                        href={`tel:${lead.phone.replace(/\D/g, "")}`}
+                        className="inline-flex h-8 items-center gap-1 rounded-lg border border-amber-brand/40 bg-amber-brand/10 px-2.5 text-xs font-medium text-amber-brand hover:bg-amber-brand/20"
+                      >
+                        <Phone className="h-3 w-3" />
+                        Ligar
+                      </a>
+                    )}
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        await navigator.clipboard.writeText(lead.phone);
+                        setCopiedPhone(true);
+                        setTimeout(() => setCopiedPhone(false), 1500);
+                      }}
+                      className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-subtle bg-canvas px-3 text-xs text-ink-secondary transition-colors hover:text-ink"
+                    >
+                      {copiedPhone ? (
+                        <Check className="h-3.5 w-3.5 text-emerald-brand" />
+                      ) : (
+                        <Copy className="h-3.5 w-3.5" />
+                      )}
+                      {copiedPhone ? "Copiado" : "Copiar"}
+                    </button>
+                  </div>
+                </div>
+
+                {phoneInfo.type === "LANDLINE" && (
+                  <div className="rounded-lg border border-amber-brand/30 bg-amber-brand/10 px-3 py-2 text-[11px] text-amber-brand">
+                    Número identificado como <strong>telefone fixo</strong> (8 dígitos). Se não tiver WhatsApp Business cadastrado, use o botão <strong>Ligar</strong> ou confira outro contato no Maps.
+                  </div>
+                )}
+              </>
+            );
+          })()}
 
           <div className="flex items-start gap-2 text-ink-secondary">
             <MapPin className="mt-0.5 h-4 w-4 shrink-0 text-ink-muted" />

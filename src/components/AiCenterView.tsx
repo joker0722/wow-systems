@@ -19,6 +19,7 @@ import {
 import {
   BR_STATES_META,
   buildWhatsAppUrl,
+  classifyBrazilianPhone,
   formatPhoneBR,
   normalizeText,
 } from "@/lib/constants";
@@ -993,9 +994,27 @@ export function AiCenterView({
                           <span className="text-sm font-semibold text-ink">
                             {cand.companyName}
                           </span>
-                          <span className="font-mono text-xs text-ink-secondary tabular-nums">
-                            {cand.phone ? formatPhoneBR(cand.phone) : "Sem telefone"}
-                          </span>
+                          <div className="flex items-center gap-1.5">
+                            <span className="font-mono text-xs text-ink-secondary tabular-nums">
+                              {cand.phone ? formatPhoneBR(cand.phone) : "Sem telefone"}
+                            </span>
+                            {(() => {
+                              const pInfo = classifyBrazilianPhone(cand.phone);
+                              return (
+                                <span
+                                  className={`rounded px-1.5 py-0.5 text-[10px] font-semibold ${
+                                    pInfo.type === "MOBILE"
+                                      ? "bg-emerald-brand/15 text-emerald-brand"
+                                      : pInfo.type === "LANDLINE"
+                                        ? "bg-amber-brand/15 text-amber-brand"
+                                        : "bg-elevated text-ink-muted"
+                                  }`}
+                                >
+                                  {pInfo.shortLabel}
+                                </span>
+                              );
+                            })()}
+                          </div>
                         </div>
                         <p className="text-xs text-ink-secondary">
                           {cand.niche} ({cand.city}/{cand.state})
