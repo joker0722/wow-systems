@@ -442,6 +442,7 @@ export async function prospectLeadsWithGemini(input: {
   count: number;
   criteria?: string;
   onlyWhatsApp?: boolean;
+  brandName?: string;
 }): Promise<DiscoveredLeadCandidate[]> {
   const safeCount = Math.min(25, Math.max(1, Math.floor(input.count)));
   const normalizedCities = Array.from(
@@ -462,7 +463,8 @@ export async function prospectLeadsWithGemini(input: {
     ? "OBRIGATÓRIO: retorne APENAS empresas que possuam número público de CELULAR / WHATSAPP (11 dígitos com DDD + 9 na frente, ex: 19992334455). NÃO retorne telefones fixos de 8 dígitos (como 3467-4433)."
     : "PRIORIDADE MÁXIMA DE TELEFONE: priorize fortemente empresas que tenham número público de CELULAR / WHATSAPP (11 dígitos com DDD + 9 na frente, ex: 19992334455). Evite telefones fixos (8 dígitos, ex: 3467-4433) sempre que existir número de celular/WhatsApp público no Google, Instagram ou Maps.";
 
-  const systemInstruction = `Você é um pesquisador comercial B2B da agência WOW Systems especializado em prospecção regional no Brasil.
+  const brandName = input.brandName || "WOW Systems";
+  const systemInstruction = `Você é um pesquisador comercial B2B da agência ${brandName} especializado em prospecção regional no Brasil.
 Sua tarefa é buscar empresas reais ${citiesLabel} do nicho "${input.niche}" que sejam boas candidatas para criação ou modernização de sites.
 ${whatsappRule}
 Retorne EXCLUSIVAMENTE um array JSON válido (sem comentários, sem texto extra) com até ${safeCount} objetos neste formato exato:
@@ -582,6 +584,7 @@ export async function runSalesCopilotWithGemini(input: {
   mode: "whatsapp" | "objection" | "proposal" | "audit" | "custom";
   prompt: string;
   sellerName: string;
+  brandName?: string;
   lead?: {
     companyName: string;
     niche: string;
@@ -592,10 +595,11 @@ export async function runSalesCopilotWithGemini(input: {
     notes: string | null;
   } | null;
 }): Promise<string> {
+  const brandName = input.brandName || "WOW Systems";
   const modeGuidance: Record<typeof input.mode, string> = {
     whatsapp:
       `Escreva a 2ª mensagem de WhatsApp seguindo EXATAMENTE esta estrutura direta em 4 parágrafos curtos (sem markdown, sem emojis exagerados, pronta para enviar agora):
-1) "Me chamo ${input.sellerName}, sou da WOW Systems!"
+1) "Me chamo ${input.sellerName}, sou da ${brandName}!"
 2) "Temos um sistema/site desenvolvido especialmente para [nicho do cliente], com [4 a 5 recursos concretos e reais desse nicho]."
 3) "Nossa proposta é oferecer uma solução completa, fácil de utilizar e com o melhor custo-benefício do mercado, sem mensalidade obrigatória."
 4) "Podemos conversar?"`,
@@ -606,7 +610,7 @@ export async function runSalesCopilotWithGemini(input: {
     audit:
       "Faça um diagnóstico comercial objetivo destacando as oportunidades perdidas pelo cliente e 3 argumentos concretos de venda.",
     custom:
-      "Atenda diretamente ao pedido do vendedor ou gestor de forma prática, estruturada e pronta para uso na agência WOW Systems.",
+      `Atenda diretamente ao pedido do vendedor ou gestor de forma prática, estruturada e pronta para uso na agência ${brandName}.`,
   };
 
   const leadBlock = input.lead
@@ -619,7 +623,7 @@ export async function runSalesCopilotWithGemini(input: {
 - Observações internas: ${input.lead.notes || "Nenhuma"}`
     : "Nenhum lead específico vinculado (pedido geral da agência).";
 
-  const systemInstruction = `Você é o Copiloto Comercial de IA da WOW Systems (agência especializada em sites de alta conversão para negócios locais no Brasil).
+  const systemInstruction = `Você é o Copiloto Comercial de IA da ${brandName} (agência especializada em sites de alta conversão para negócios locais no Brasil).
 Vendedor ativo: ${input.sellerName}.
 Tom: profissional, direto, natural em português do Brasil, sem exageros nem markdown desnecessário quando for texto de WhatsApp.
 Diretriz do modo selecionado: ${modeGuidance[input.mode]}`;

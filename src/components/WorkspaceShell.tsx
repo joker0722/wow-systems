@@ -27,6 +27,13 @@ import { BrandLogo } from "@/components/BrandLogo";
 import { ThemeToggle } from "@/components/ThemeToggle";
 import { InstallAppButton } from "@/components/PwaRegister";
 import {
+  applyBrandToDocument,
+  BRAND_KEYS,
+  BRAND_META,
+  getBrandMeta,
+} from "@/lib/brand";
+import type { BrandKey } from "@/lib/brand";
+import {
   BR_STATES_META,
   DEFAULT_TIMEZONE,
   getGreetingByTimezone,
@@ -105,7 +112,8 @@ type WorkspaceSessionSnapshot = {
 
 export function WorkspaceShell({ initialUser, initialRateLimit }: WorkspaceShellProps) {
   const router = useRouter();
-  const [user] = useState<CurrentUser>(initialUser);
+  const [user, setUser] = useState<CurrentUser>(initialUser);
+  const [switchingBrand, setSwitchingBrand] = useState(false);
   const [rateLimit] = useState<RateLimitInfo>(initialRateLimit);
   const [activeNav, setActiveNav] = useState<NavSection>("regional");
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
@@ -171,13 +179,14 @@ export function WorkspaceShell({ initialUser, initialRateLimit }: WorkspaceShell
 
   const cityPopoverRef = useRef<HTMLDivElement | null>(null);
   const searchInputRef = useRef<HTMLInputElement | null>(null);
-  const sessionStorageKey = `wow_workspace_session_v1:${user.id}`;
+  const sessionStorageKey = `wow_workspace_session_v2:${user.id}:${user.activeBrand}`;
   const [sessionReady, setSessionReady] = useState(false);
   const hasLoadedLeadsOnceRef = useRef(false);
   const lastFetchedLeadsKeyRef = useRef<string | null>(null);
   const restoredScriptsRef = useRef(false);
   const restoredAiStatusRef = useRef(false);
   const latestSnapshotRef = useRef<WorkspaceSessionSnapshot | null>(null);
+  const lastSyncedBrandRef = useRef<BrandKey>(initialUser.activeBrand);
 
   const notify = useCallback((msg: string, tone: "success" | "error" = "success") => {
     setToast({ msg, tone });
@@ -185,6 +194,11 @@ export function WorkspaceShell({ initialUser, initialRateLimit }: WorkspaceShell
       setToast((curr) => (curr?.msg === msg ? null : curr));
     }, 3600);
   }, []);
+
+  // Sincroniza tema visual e título da página com a marca ativa do usuário
+  useEffect(() => {
+    applyBrandToDocument(user.activeBrand);
+  }, [user.activeBrand]);
 
   useEffect(() => {
     try {
@@ -258,6 +272,7 @@ export function WorkspaceShell({ initialUser, initialRateLimit }: WorkspaceShell
             ? "regional"
             : "all";
     return JSON.stringify({
+      brand: user.activeBrand,
       scope,
       state: selectedState,
       cities: selectedCities,
@@ -266,7 +281,15 @@ export function WorkspaceShell({ initialUser, initialRateLimit }: WorkspaceShell
         activeNav === "regional" || activeNav === "free" ? difficultyTab : "all",
       q: debouncedQuery,
     });
-  }, [activeNav, debouncedQuery, difficultyTab, selectedCities, selectedNiche, selectedState]);
+  }, [
+    activeNav,
+    debouncedQuery,
+    difficultyTab,
+    selectedCities,
+    selectedNiche,
+    selectedState,
+    user.activeBrand,
+  ]);
 
   // Restaura o estado da sessão atual (sobrevive à troca para o WhatsApp no iOS/Android;
   // limpa automaticamente quando o usuário fecha a guia/app e abre novamente).
@@ -479,6 +502,16 @@ export function WorkspaceShell({ initialUser, initialRateLimit }: WorkspaceShell
       void Promise.all(tasks);
     }
   }, [fetchAiStatus, fetchScripts, sessionReady]);
+
+  // Ao trocar de marca ativa, recarrega scripts e faturamento (leads recarrega pelo currentLeadsQueryKey)
+  useEffect(() => {
+    if (lastSyncedBrandRef.current === user.activeBrand) return;
+    lastSyncedBrandRef.current = user.activeBrand;
+    void fetchScripts();
+    if (activeNav === "billing") {
+      void fetchSales();
+    }
+  }, [activeNav, fetchSales, fetchScripts, user.activeBrand]);
 
   useEffect(() => {
     if (!sessionReady) return;
@@ -817,6 +850,70 @@ export function WorkspaceShell({ initialUser, initialRateLimit }: WorkspaceShell
     [leads, user.id, user.name, user.role]
   );
 
+  const handleSwitchBrand = async (nextBrand: BrandKey) => {
+    if (
+      user.brandAccess !== "BOTH" ||
+      nextBrand === user.activeBrand ||
+      switchingBrand
+    ) {
+      return;
+    }
+
+    setSwitchingBrand(true);
+    try {
+      const res = await fetch("/api/auth/brand", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ brand: nextBrand }),
+      });
+      const data = (await res.json()) as { activeBrand?: BrandKey; error?: string };
+      if (!res.ok || !data.activeBrand) {
+        notify(data.error || "Não foi possível alternar a marca.", "error");
+        return;
+      }
+
+      const resolved = data.activeBrand;
+      try {
+        window.sessionStorage.removeItem(`wow_workspace_session_v2:${user.id}:${resolved}`);
+      } catch {
+        // ignora
+      }
+
+      hasLoadedLeadsOnceRef.current = false;
+      lastFetchedLeadsKeyRef.current = null;
+      restoredScriptsRef.current = false;
+      latestSnapshotRef.current = null;
+
+      setSelectedLeadId(null);
+      setClosingSaleLead(null);
+      setQuickCadenceOpen(false);
+      setSelectedState("TODOS");
+      setSelectedCities([]);
+      setSelectedNiche("TODOS");
+      setDifficultyTab("all");
+      setMineFilter("all");
+      setSearchQuery("");
+      setDebouncedQuery("");
+      setLeads([]);
+      setLocations([]);
+      setNiches([]);
+      setScripts([]);
+      setSales([]);
+      setSalesSummary(null);
+      setKpis({ ...EMPTY_KPIS, dailyGoal: user.dailyGoal });
+      setLeadsLoading(true);
+
+      applyBrandToDocument(resolved);
+      setUser((prev) => ({ ...prev, activeBrand: resolved }));
+      setMobileMenuOpen(false);
+      notify(`Ambiente alternado para ${getBrandMeta(resolved).name}.`);
+    } catch {
+      notify("Erro de conexão ao alternar de marca.", "error");
+    } finally {
+      setSwitchingBrand(false);
+    }
+  };
+
   const handleLogout = async () => {
     try {
       window.sessionStorage.removeItem(sessionStorageKey);
@@ -875,7 +972,7 @@ export function WorkspaceShell({ initialUser, initialRateLimit }: WorkspaceShell
         }`}
       >
         <div className="flex h-16 items-center justify-between border-b border-subtle px-4">
-          <BrandLogo onClick={handleGoHome} />
+          <BrandLogo brand={user.activeBrand} onClick={handleGoHome} />
           <button
             type="button"
             onClick={() => setMobileMenuOpen(false)}
@@ -885,6 +982,57 @@ export function WorkspaceShell({ initialUser, initialRateLimit }: WorkspaceShell
             <X className="h-5 w-5" />
           </button>
         </div>
+
+        {/* Seletor de Marca (exibido para usuários configurados com acesso a WOW + Vendra) */}
+        {user.brandAccess === "BOTH" && (
+          <div className="border-b border-subtle px-3 py-2.5">
+            <div className="mb-1.5 flex items-center justify-between px-1">
+              <span className="text-[10px] font-semibold uppercase tracking-wider text-ink-muted">
+                Ambiente ativo
+              </span>
+              {switchingBrand && (
+                <span className="text-[10px] text-ink-muted">Trocando…</span>
+              )}
+            </div>
+            <div
+              role="group"
+              aria-label="Alternar entre WOW Systems e Vendra"
+              className="grid grid-cols-2 gap-1 rounded-xl border border-subtle bg-canvas p-1"
+            >
+              {BRAND_KEYS.map((key) => {
+                const active = user.activeBrand === key;
+                const meta = BRAND_META[key];
+                return (
+                  <button
+                    key={key}
+                    type="button"
+                    disabled={switchingBrand}
+                    onClick={() => void handleSwitchBrand(key)}
+                    className={`flex h-8 items-center justify-center gap-1.5 rounded-lg text-xs font-semibold transition-all disabled:opacity-60 ${
+                      active
+                        ? "bg-crimson text-on-accent shadow-xs"
+                        : "text-ink-secondary hover:bg-hover hover:text-ink"
+                    }`}
+                  >
+                    <span
+                      aria-hidden="true"
+                      className={`h-2 w-2 rounded-full ${
+                        key === "WOW"
+                          ? active
+                            ? "bg-white"
+                            : "bg-[#E6192E]"
+                          : active
+                            ? "border border-current bg-transparent"
+                            : "bg-ink"
+                      }`}
+                    />
+                    {meta.shortName}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        )}
 
         <nav aria-label="Navegação principal" className="flex-1 space-y-1 overflow-y-auto px-3 py-4">
           {visibleNavItems.map((item) => {
@@ -1008,7 +1156,7 @@ export function WorkspaceShell({ initialUser, initialRateLimit }: WorkspaceShell
               </button>
 
               <div className="lg:hidden">
-                <BrandLogo compact onClick={handleGoHome} />
+                <BrandLogo brand={user.activeBrand} compact onClick={handleGoHome} />
               </div>
 
               {/* Filtros regionais visíveis direto no Desktop (Brasil inteiro: 27 estados + 5.570 cidades) */}
@@ -1397,6 +1545,8 @@ export function WorkspaceShell({ initialUser, initialRateLimit }: WorkspaceShell
           {activeNav === "admin" && user.role === "ADMIN" && (
             <AdminPanelView
               currentUserId={user.id}
+              currentBrandAccess={user.brandAccess}
+              activeBrand={user.activeBrand}
               users={adminUsers}
               rateLimits={adminRateLimits}
               recentAttempts={adminAttempts}

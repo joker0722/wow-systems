@@ -33,7 +33,7 @@ export const metadata: Metadata = {
   },
 };
 
-const themeInitScript = `(function(){try{var t=localStorage.getItem("wow_theme");var isDark=t?t==="dark":true;document.documentElement.classList.toggle("dark",isDark);if(sessionStorage.getItem("wow_splash_seen")==="1"){document.documentElement.classList.add("wow-splash-skip");}}catch(e){document.documentElement.classList.add("dark");}})();`;
+const themeInitScript = `(function(){try{var t=localStorage.getItem("wow_theme");var isDark=t?t==="dark":true;document.documentElement.classList.toggle("dark",isDark);var b=localStorage.getItem("crm_brand");var isVendra=b==="VENDRA";document.documentElement.dataset.brand=isVendra?"vendra":"wow";if(isVendra){document.title="Vendra | Prospec\\u00e7\\u00e3o & Vendas";}if(sessionStorage.getItem("wow_splash_seen")==="1"){document.documentElement.classList.add("wow-splash-skip");}}catch(e){document.documentElement.classList.add("dark");document.documentElement.dataset.brand="wow";}})();`;
 
 export default function RootLayout({
   children,

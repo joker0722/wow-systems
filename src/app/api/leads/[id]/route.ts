@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { requireAdmin, requireAuth } from "@/lib/auth";
+import { userHasBrandAccess } from "@/lib/brand";
 import {
   formatFollowUpShort,
   getLossReasonLabel,
@@ -48,6 +49,13 @@ export async function GET(
     return NextResponse.json({ error: "Lead não encontrado." }, { status: 404 });
   }
 
+  if (!userHasBrandAccess(user.brandAccess, lead.brand)) {
+    return NextResponse.json(
+      { error: "Você não tem permissão para acessar leads desta marca." },
+      { status: 403 }
+    );
+  }
+
   // Proteção IDOR: Vendedor só pode visualizar lead disponível ou assumido por ele mesmo
   if (
     user.role === "VENDEDOR" &&
@@ -84,6 +92,13 @@ export async function PATCH(
   const existing = await prisma.lead.findUnique({ where: { id } });
   if (!existing) {
     return NextResponse.json({ error: "Lead não encontrado." }, { status: 404 });
+  }
+
+  if (!userHasBrandAccess(user.brandAccess, existing.brand)) {
+    return NextResponse.json(
+      { error: "Sem permissão para alterar leads desta marca." },
+      { status: 403 }
+    );
   }
 
   // Apenas o dono do lead ou Admin pode alterar
@@ -243,6 +258,13 @@ export async function DELETE(
   const existing = await prisma.lead.findUnique({ where: { id } });
   if (!existing) {
     return NextResponse.json({ error: "Lead não encontrado." }, { status: 404 });
+  }
+
+  if (!userHasBrandAccess(auth.user.brandAccess, existing.brand)) {
+    return NextResponse.json(
+      { error: "Sem permissão para excluir leads desta marca." },
+      { status: 403 }
+    );
   }
 
   await prisma.lead.delete({ where: { id } });

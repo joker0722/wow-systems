@@ -41,7 +41,10 @@ export async function POST(request: NextRequest) {
 
   try {
     const rawCandidates = await searchGooglePlacesLeads(parsed.data);
-    const { fresh: candidates } = await filterOutExistingLeads(rawCandidates);
+    const { fresh: candidates } = await filterOutExistingLeads(
+      rawCandidates,
+      auth.user.activeBrand
+    );
     return NextResponse.json({
       candidates,
       source: "google-places",

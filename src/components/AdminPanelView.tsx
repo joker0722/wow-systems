@@ -2,6 +2,7 @@
 
 import React, { useEffect, useState } from "react";
 import {
+  Building2,
   Check,
   Clock,
   Copy,
@@ -12,6 +13,7 @@ import {
   RefreshCw,
   ShieldAlert,
   ShieldCheck,
+  SlidersHorizontal,
   Sparkles,
   Trash2,
   Unlock,
@@ -21,6 +23,7 @@ import {
   UserX,
   X,
 } from "lucide-react";
+import { BRAND_ACCESS_META, getBrandMeta } from "@/lib/brand";
 import {
   BR_STATES_META,
   formatBRL,
@@ -32,10 +35,15 @@ import type {
   AdminRateLimitItem,
   AdminUserItem,
   AiConfigStatus,
+  BrandAccess,
+  BrandKey,
+  UserRole,
 } from "@/types/crm";
 
 type AdminPanelViewProps = {
   currentUserId: string;
+  currentBrandAccess: BrandAccess;
+  activeBrand: BrandKey;
   users: AdminUserItem[];
   rateLimits: AdminRateLimitItem[];
   recentAttempts: AdminLoginAttemptItem[];
@@ -51,6 +59,8 @@ Clínica Bem Estar,Clínica Médica,19992223344,Piracicaba,SP,"Rua Moraes Barros
 
 export function AdminPanelView({
   currentUserId,
+  currentBrandAccess,
+  activeBrand,
   users,
   rateLimits,
   recentAttempts,
@@ -59,9 +69,13 @@ export function AdminPanelView({
   onRefreshAll,
   onNotify,
 }: AdminPanelViewProps) {
+  const activeBrandMeta = getBrandMeta(activeBrand);
+  const canManageBothBrands = currentBrandAccess === "BOTH";
+
   const [subTab, setSubTab] = useState<"team" | "leads" | "ai" | "security">(
     initialSubTab || "team"
   );
+  const [teamBrandFilter, setTeamBrandFilter] = useState<"ALL" | BrandAccess>("ALL");
 
   useEffect(() => {
     if (initialSubTab) {
@@ -72,11 +86,18 @@ export function AdminPanelView({
   // Criar usuário
   const [newName, setNewName] = useState("");
   const [newRole, setNewRole] = useState<"VENDEDOR" | "ADMIN">("VENDEDOR");
+  const [newBrandAccess, setNewBrandAccess] = useState<BrandAccess>(activeBrand);
   const [newGoal, setNewGoal] = useState(25);
   const [newPin, setNewPin] = useState("");
   const [creatingUser, setCreatingUser] = useState(false);
   const [revealedPin, setRevealedPin] = useState<{ name: string; pin: string } | null>(null);
   const [copiedPin, setCopiedPin] = useState(false);
+
+  useEffect(() => {
+    if (!canManageBothBrands) {
+      setNewBrandAccess(activeBrand);
+    }
+  }, [activeBrand, canManageBothBrands]);
 
   // Modais de redefinição de senha (PIN) e exclusão de usuário (somente Admin)
   const [resetTarget, setResetTarget] = useState<AdminUserItem | null>(null);
@@ -134,10 +155,57 @@ export function AdminPanelView({
   const [confirmClearLeadsOpen, setConfirmClearLeadsOpen] = useState(false);
   const [clearingLeads, setClearingLeads] = useState(false);
   const [editGoalsTarget, setEditGoalsTarget] = useState<AdminUserItem | null>(null);
+  const [editBrandAccess, setEditBrandAccess] = useState<BrandAccess>("WOW");
+  const [editRole, setEditRole] = useState<UserRole>("VENDEDOR");
   const [editDailyGoal, setEditDailyGoal] = useState("25");
   const [editCommissionPct, setEditCommissionPct] = useState("15");
   const [editMonthlyGoal, setEditMonthlyGoal] = useState("5000");
   const [savingGoals, setSavingGoals] = useState(false);
+
+  const openEditUserModal = (u: AdminUserItem) => {
+    setEditGoalsTarget(u);
+    setEditBrandAccess(u.brandAccess || "WOW");
+    setEditRole(u.role);
+    setEditDailyGoal(String(u.dailyGoal));
+    setEditCommissionPct(String(u.commissionPct ?? 15));
+    setEditMonthlyGoal(String(u.monthlyRevenueGoal ?? 5000));
+  };
+
+  const renderBrandBadge = (access: BrandAccess) => {
+    if (access === "VENDRA") {
+      return (
+        <span className="inline-flex items-center gap-1.5 rounded-md border border-strong bg-canvas px-2 py-0.5 text-[11px] font-semibold text-ink">
+          <span
+            aria-hidden="true"
+            className="h-2 w-2 rounded-xs bg-ink"
+          />
+          Vendra
+        </span>
+      );
+    }
+    if (access === "BOTH") {
+      return (
+        <span className="inline-flex items-center gap-1.5 rounded-md border border-strong bg-elevated px-2 py-0.5 text-[11px] font-semibold text-ink">
+          <span className="inline-flex items-center -space-x-0.5" aria-hidden="true">
+            <span className="h-2 w-2 rounded-full bg-[#E6192E]" />
+            <span className="h-2 w-2 rounded-full border border-canvas bg-ink" />
+          </span>
+          WOW + Vendra
+        </span>
+      );
+    }
+    return (
+      <span className="inline-flex items-center gap-1.5 rounded-md border border-[#E6192E]/35 bg-[#E6192E]/12 px-2 py-0.5 text-[11px] font-semibold text-[#E6192E]">
+        <span aria-hidden="true" className="h-2 w-2 rounded-full bg-[#E6192E]" />
+        WOW
+      </span>
+    );
+  };
+
+  const visibleUsers =
+    teamBrandFilter === "ALL"
+      ? users
+      : users.filter((u) => (u.brandAccess || "WOW") === teamBrandFilter);
 
   const handleCreateUser = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -146,6 +214,7 @@ export function AdminPanelView({
       const payload: Record<string, unknown> = {
         name: newName,
         role: newRole,
+        brandAccess: canManageBothBrands ? newBrandAccess : activeBrand,
         dailyGoal: Number(newGoal) || 25,
       };
       if (newPin.trim()) {
@@ -423,10 +492,16 @@ export function AdminPanelView({
     if (!editGoalsTarget) return;
     setSavingGoals(true);
     try {
+      const brandChangedOnSelf =
+        editGoalsTarget.id === currentUserId &&
+        editBrandAccess !== editGoalsTarget.brandAccess;
+
       const res = await fetch(`/api/admin/users/${editGoalsTarget.id}`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
+          ...(canManageBothBrands ? { brandAccess: editBrandAccess } : {}),
+          ...(editGoalsTarget.id !== currentUserId ? { role: editRole } : {}),
           dailyGoal: Math.max(1, Math.min(500, Math.round(Number(editDailyGoal) || 25))),
           commissionPct: Math.max(0, Math.min(100, Number(editCommissionPct.replace(",", ".")) || 0)),
           monthlyRevenueGoal: Math.max(
@@ -437,14 +512,18 @@ export function AdminPanelView({
       });
       const data = (await res.json()) as { error?: string };
       if (!res.ok) {
-        onNotify(data.error || "Não foi possível salvar metas e comissão.", "error");
+        onNotify(data.error || "Não foi possível salvar configurações do usuário.", "error");
         return;
       }
       setEditGoalsTarget(null);
-      onNotify(`Metas e comissão de ${editGoalsTarget.name} atualizadas.`);
+      onNotify(`Configurações de ${editGoalsTarget.name} atualizadas.`);
+      if (brandChangedOnSelf) {
+        window.location.reload();
+        return;
+      }
       await onRefreshAll();
     } catch {
-      onNotify("Erro de conexão ao salvar metas.", "error");
+      onNotify("Erro de conexão ao salvar configurações.", "error");
     } finally {
       setSavingGoals(false);
     }
@@ -564,7 +643,7 @@ export function AdminPanelView({
         <div className="space-y-5">
           <form
             onSubmit={handleCreateUser}
-            className="grid grid-cols-1 gap-4 rounded-2xl border border-subtle bg-surface p-4 sm:p-5 md:grid-cols-5"
+            className="grid grid-cols-1 gap-4 rounded-2xl border border-subtle bg-surface p-4 sm:p-5 md:grid-cols-6"
           >
             <div className="md:col-span-2">
               <label className="mb-1.5 block text-xs font-medium text-ink-secondary">
@@ -577,6 +656,28 @@ export function AdminPanelView({
                 placeholder="Ex: Rafael Oliveira"
                 className="h-11 w-full rounded-lg border border-subtle bg-canvas px-3 text-base text-ink focus:border-crimson sm:h-10 sm:text-xs"
               />
+            </div>
+
+            <div>
+              <label className="mb-1.5 block text-xs font-medium text-ink-secondary">
+                Marca / Visual *
+              </label>
+              <select
+                value={canManageBothBrands ? newBrandAccess : activeBrand}
+                disabled={!canManageBothBrands}
+                onChange={(e) => setNewBrandAccess(e.target.value as BrandAccess)}
+                className="h-11 w-full rounded-lg border border-subtle bg-canvas px-3 text-base text-ink focus:border-crimson disabled:opacity-65 sm:h-10 sm:text-xs"
+              >
+                {canManageBothBrands ? (
+                  <>
+                    <option value="WOW">WOW Systems</option>
+                    <option value="VENDRA">Vendra</option>
+                    <option value="BOTH">Ambas (WOW + Vendra)</option>
+                  </>
+                ) : (
+                  <option value={activeBrand}>{activeBrandMeta.name}</option>
+                )}
+              </select>
             </div>
 
             <div>
@@ -632,15 +733,58 @@ export function AdminPanelView({
             </div>
           </form>
 
+          {canManageBothBrands && (
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex flex-wrap items-center gap-1.5">
+                {(
+                  [
+                    { id: "ALL", label: `Todos (${users.length})` },
+                    {
+                      id: "WOW",
+                      label: `WOW (${users.filter((u) => (u.brandAccess || "WOW") === "WOW").length})`,
+                    },
+                    {
+                      id: "VENDRA",
+                      label: `Vendra (${users.filter((u) => u.brandAccess === "VENDRA").length})`,
+                    },
+                    {
+                      id: "BOTH",
+                      label: `Ambas (${users.filter((u) => u.brandAccess === "BOTH").length})`,
+                    },
+                  ] as const
+                ).map((item) => (
+                  <button
+                    key={item.id}
+                    type="button"
+                    onClick={() => setTeamBrandFilter(item.id)}
+                    className={`h-8 rounded-lg border px-3 text-xs font-medium transition-colors ${
+                      teamBrandFilter === item.id
+                        ? "border-crimson bg-crimson/15 text-ink"
+                        : "border-subtle bg-surface text-ink-secondary hover:text-ink"
+                    }`}
+                  >
+                    {item.label}
+                  </button>
+                ))}
+              </div>
+              <p className="text-[11px] text-ink-muted">
+                Usuários configurados como <strong className="text-ink">Ambas</strong> podem alternar entre WOW e Vendra na barra lateral.
+              </p>
+            </div>
+          )}
+
           <section className="overflow-hidden rounded-2xl border border-subtle bg-surface">
             {/* Mobile Cards */}
             <div className="divide-y divide-subtle md:hidden">
-              {users.map((u) => (
+              {visibleUsers.map((u) => (
                 <div key={u.id} className="space-y-3 p-4">
                   <div className="flex items-center justify-between gap-2">
                     <div>
-                      <div className="text-sm font-semibold text-ink">{u.name}</div>
-                      <div className="text-xs text-ink-muted">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="text-sm font-semibold text-ink">{u.name}</span>
+                        {renderBrandBadge(u.brandAccess || "WOW")}
+                      </div>
+                      <div className="mt-1 text-xs text-ink-muted">
                         {u.role} • Meta {u.dailyGoal}/dia • Comissão {u.commissionPct ?? 15}% • Meta mês {formatBRL(u.monthlyRevenueGoal ?? 5000)}
                       </div>
                     </div>
@@ -657,15 +801,11 @@ export function AdminPanelView({
                   <div className="flex flex-wrap items-center gap-2">
                     <button
                       type="button"
-                      onClick={() => {
-                        setEditGoalsTarget(u);
-                        setEditDailyGoal(String(u.dailyGoal));
-                        setEditCommissionPct(String(u.commissionPct ?? 15));
-                        setEditMonthlyGoal(String(u.monthlyRevenueGoal ?? 5000));
-                      }}
-                      className="inline-flex h-9 items-center justify-center whitespace-nowrap rounded-lg border border-subtle bg-canvas px-3 text-xs font-medium text-ink"
+                      onClick={() => openEditUserModal(u)}
+                      className="inline-flex h-9 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg border border-subtle bg-canvas px-3 text-xs font-medium text-ink"
                     >
-                      Comissão / Metas
+                      <SlidersHorizontal className="h-3.5 w-3.5 text-crimson" />
+                      Editar / Marca
                     </button>
                     <button
                       type="button"
@@ -707,6 +847,7 @@ export function AdminPanelView({
                 <thead>
                   <tr className="border-b border-subtle text-ink-secondary">
                     <th className="px-5 py-3 font-medium">Colaborador</th>
+                    <th className="px-4 py-3 font-medium">Marca / Visual</th>
                     <th className="px-4 py-3 font-medium">Cargo</th>
                     <th className="px-4 py-3 font-medium">PIN</th>
                     <th className="px-4 py-3 font-medium">Meta diária</th>
@@ -717,9 +858,10 @@ export function AdminPanelView({
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-subtle">
-                  {users.map((u) => (
+                  {visibleUsers.map((u) => (
                     <tr key={u.id} className="hover:bg-hover">
                       <td className="px-5 py-3.5 font-semibold text-ink">{u.name}</td>
+                      <td className="px-4 py-3.5">{renderBrandBadge(u.brandAccess || "WOW")}</td>
                       <td className="px-4 py-3.5">
                         <span
                           className={`rounded-md px-2 py-0.5 text-[11px] font-medium ${
@@ -765,15 +907,11 @@ export function AdminPanelView({
                         <div className="inline-flex items-center gap-1.5">
                           <button
                             type="button"
-                            onClick={() => {
-                              setEditGoalsTarget(u);
-                              setEditDailyGoal(String(u.dailyGoal));
-                              setEditCommissionPct(String(u.commissionPct ?? 15));
-                              setEditMonthlyGoal(String(u.monthlyRevenueGoal ?? 5000));
-                            }}
-                            className="inline-flex h-8 items-center whitespace-nowrap rounded-lg border border-subtle bg-canvas px-2.5 text-xs font-medium text-ink transition-colors hover:border-emerald-brand/50"
+                            onClick={() => openEditUserModal(u)}
+                            className="inline-flex h-8 items-center gap-1.5 whitespace-nowrap rounded-lg border border-subtle bg-canvas px-2.5 text-xs font-medium text-ink transition-colors hover:border-crimson/50"
                           >
-                            Comissão / Metas
+                            <SlidersHorizontal className="h-3.5 w-3.5 shrink-0 text-crimson" />
+                            Editar / Marca
                           </button>
                           <button
                             type="button"
@@ -817,7 +955,20 @@ export function AdminPanelView({
 
       {/* SUB-ABA 2: LEADS MANUAL + CSV */}
       {subTab === "leads" && (
-        <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
+        <div className="space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-subtle bg-surface px-4 py-2.5 text-xs">
+            <span className="inline-flex items-center gap-2 text-ink-secondary">
+              <Building2 className="h-4 w-4 text-crimson" />
+              Base de leads ativa:{" "}
+              <strong className="text-ink">{activeBrandMeta.name}</strong>
+            </span>
+            <span className="text-[11px] text-ink-muted">
+              Cadastros, importações CSV, exportações e limpeza afetam apenas os leads da{" "}
+              <strong className="text-ink">{activeBrandMeta.shortName}</strong>.
+            </span>
+          </div>
+
+          <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
           <form
             onSubmit={handleCreateLead}
             className="space-y-4 rounded-2xl border border-subtle bg-surface p-4 sm:p-5"
@@ -840,7 +991,7 @@ export function AdminPanelView({
                   className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-danger-brand/40 bg-danger-brand/10 px-3 text-xs font-semibold text-danger-brand transition-colors hover:bg-danger-brand hover:text-white"
                 >
                   <Trash2 className="h-3.5 w-3.5" />
-                  Limpar todos os leads
+                  Limpar leads ({activeBrandMeta.shortName})
                 </button>
               </div>
             </div>
@@ -1038,6 +1189,7 @@ export function AdminPanelView({
               <Upload className="h-4 w-4" />
               {importingCsv ? "Importando…" : "Importar leads CSV"}
             </button>
+          </div>
           </div>
         </div>
       )}
@@ -1435,11 +1587,51 @@ export function AdminPanelView({
           >
             <div>
               <h3 className="font-display text-base font-bold text-ink">
-                Comissão &amp; Metas — {editGoalsTarget.name}
+                Editar colaborador — {editGoalsTarget.name}
               </h3>
               <p className="mt-0.5 text-xs text-ink-secondary">
-                Ajuste a porcentagem de comissão e as metas deste colaborador.
+                Configure a marca (visual e base de leads), cargo, comissão e metas.
               </p>
+            </div>
+
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <div>
+                <label className="mb-1 block text-xs font-medium text-ink-secondary">
+                  Marca / Acesso
+                </label>
+                <select
+                  value={editBrandAccess}
+                  disabled={!canManageBothBrands}
+                  onChange={(e) => setEditBrandAccess(e.target.value as BrandAccess)}
+                  className="h-10 w-full rounded-lg border border-subtle bg-canvas px-3 text-base text-ink focus:border-crimson disabled:opacity-65 sm:text-xs"
+                >
+                  <option value="WOW">WOW Systems</option>
+                  <option value="VENDRA">Vendra</option>
+                  <option value="BOTH">Ambas (WOW + Vendra)</option>
+                </select>
+                <p className="mt-1 text-[11px] text-ink-muted">
+                  {BRAND_ACCESS_META[editBrandAccess].description}
+                </p>
+              </div>
+              <div>
+                <label className="mb-1 block text-xs font-medium text-ink-secondary">
+                  Cargo
+                </label>
+                <select
+                  value={editRole}
+                  disabled={editGoalsTarget.id === currentUserId}
+                  onChange={(e) => setEditRole(e.target.value as UserRole)}
+                  className="h-10 w-full rounded-lg border border-subtle bg-canvas px-3 text-base text-ink focus:border-crimson disabled:opacity-65 sm:text-xs"
+                >
+                  <option value="VENDEDOR">Vendedor</option>
+                  <option value="ADMIN">Admin (Dono)</option>
+                </select>
+                <p className="mt-1 text-[11px] text-ink-muted">
+                  {editGoalsTarget.id === currentUserId
+                    ? "Seu próprio cargo não pode ser alterado aqui."
+                    : "Admin pode gerenciar equipe, scripts e aprovar vendas."}
+                </p>
+              </div>
             </div>
 
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
@@ -1516,11 +1708,11 @@ export function AdminPanelView({
               </span>
               <div>
                 <h3 className="font-display text-base font-bold text-ink">
-                  Limpar todos os leads?
+                  Limpar todos os leads da {activeBrandMeta.name}?
                 </h3>
                 <p className="mt-1 text-xs leading-relaxed text-ink-secondary">
-                  Esta ação remove permanentemente <strong className="text-ink">todos os leads</strong>{" "}
-                  cadastrados na base (livres, em atendimento, contatados e histórico). Essa operação não pode ser desfeita.
+                  Esta ação remove permanentemente <strong className="text-ink">todos os leads da {activeBrandMeta.name}</strong>{" "}
+                  (livres, em atendimento, contatados e histórico). Os leads da outra marca permanecem intactos.
                 </p>
               </div>
             </div>

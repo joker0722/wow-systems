@@ -12,6 +12,7 @@ import {
   TrendingUp,
   XCircle,
 } from "lucide-react";
+import { getBrandMeta } from "@/lib/brand";
 import { formatBRL, getLossReasonLabel, PAYMENT_METHOD_LABELS } from "@/lib/constants";
 import { ReceiptViewerModal } from "@/components/ReceiptViewerModal";
 import type { CurrentUser, ProposalItem, SaleItem, SalesSummary } from "@/types/crm";
@@ -96,6 +97,11 @@ export function BillingView({
         <div>
           <h1 className="font-display text-2xl font-bold tracking-tight text-ink sm:text-3xl">
             {isAdmin ? "Faturamento & Comprovantes" : "Minhas Vendas & Comprovantes"}
+            {user.brandAccess === "BOTH" && (
+              <span className="ml-2.5 inline-flex align-middle rounded-lg border border-subtle bg-surface px-2.5 py-0.5 font-sans text-xs font-semibold text-ink-secondary">
+                {getBrandMeta(user.activeBrand).name}
+              </span>
+            )}
           </h1>
           <p className="mt-1 text-sm text-ink-secondary">
             {isAdmin

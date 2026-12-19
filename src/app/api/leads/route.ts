@@ -30,7 +30,7 @@ export async function GET(request: NextRequest) {
   const { user } = auth;
 
   // Expiração automática de leads sem contato há > 24h (com throttle de 5 min para máxima velocidade)
-  await releaseExpiredUncontactedLeads();
+  await releaseExpiredUncontactedLeads({ brand: user.activeBrand });
 
   const { searchParams } = new URL(request.url);
   const scope = searchParams.get("scope") || "regional"; // regional | free | mine | all
@@ -47,8 +47,10 @@ export async function GET(request: NextRequest) {
   const statusFilter = searchParams.get("status")?.trim() || "";
   const q = searchParams.get("q")?.trim() || "";
 
-  // Monta filtro respeitando estritamente RBAC e trava de conflito
-  const where: Record<string, unknown> = {};
+  // Monta filtro respeitando estritamente marca ativa, RBAC e trava de conflito
+  const where: Record<string, unknown> = {
+    brand: user.activeBrand,
+  };
 
   if (user.role === "VENDEDOR") {
     if (scope === "mine") {
@@ -161,21 +163,26 @@ export async function GET(request: NextRequest) {
         },
       },
     }),
-    prisma.lead.count({ where: { status: "DISPONIVEL", assignedToId: null } }),
+    prisma.lead.count({
+      where: { brand: user.activeBrand, status: "DISPONIVEL", assignedToId: null },
+    }),
     prisma.lead.count({
       where: {
+        brand: user.activeBrand,
         assignedToId: user.id,
         status: { in: ["EM_ATENDIMENTO", "CONTATADO", "NEGOCIACAO"] },
       },
     }),
     prisma.lead.count({
       where: {
+        brand: user.activeBrand,
         assignedToId: user.id,
         contactedAt: { gte: startOfToday },
       },
     }),
     prisma.lead.count({
       where: {
+        brand: user.activeBrand,
         assignedToId: user.id,
         status: { notIn: ["FECHADO", "PERDIDO"] },
         nextFollowUpAt: { lte: endOfToday },
@@ -183,17 +190,20 @@ export async function GET(request: NextRequest) {
     }),
     prisma.sale.findMany({
       where: {
+        brand: user.activeBrand,
         createdAt: { gte: startOfMonth },
         ...(user.role === "VENDEDOR" ? { sellerId: user.id } : {}),
       },
       select: { amount: true, status: true },
     }),
     prisma.lead.findMany({
+      where: { brand: user.activeBrand },
       select: { state: true, city: true },
       distinct: ["state", "city"],
       orderBy: [{ state: "asc" }, { city: "asc" }],
     }),
     prisma.lead.findMany({
+      where: { brand: user.activeBrand },
       select: { niche: true },
       distinct: ["niche"],
       orderBy: { niche: "asc" },
@@ -310,6 +320,7 @@ export async function POST(request: NextRequest) {
 
   const lead = await prisma.lead.create({
     data: {
+      brand: auth.user.activeBrand,
       companyName: data.companyName,
       niche: data.niche,
       phone,
@@ -344,9 +355,12 @@ export async function DELETE(request: NextRequest) {
   const auth = await requireAdmin();
   if (auth.error) return auth.error;
 
-  const result = await prisma.lead.deleteMany({});
+  const result = await prisma.lead.deleteMany({
+    where: { brand: auth.user.activeBrand },
+  });
   return NextResponse.json({
     ok: true,
+    brand: auth.user.activeBrand,
     deletedCount: result.count,
   });
 }

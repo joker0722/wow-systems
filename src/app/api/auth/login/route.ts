@@ -12,7 +12,16 @@ import {
   registerFailedLoginAttempt,
   registerSuccessfulLogin,
 } from "@/lib/rate-limit";
-import { attachSessionCookie, signSessionToken } from "@/lib/auth";
+import {
+  attachActiveBrandCookie,
+  attachSessionCookie,
+  signSessionToken,
+} from "@/lib/auth";
+import {
+  ACTIVE_BRAND_COOKIE_NAME,
+  normalizeBrandAccess,
+  resolveActiveBrand,
+} from "@/lib/brand";
 
 const loginSchema = z.object({
   pin: z.string().regex(/^\d{6}$/, "O PIN deve conter exatamente 6 dígitos numéricos."),
@@ -62,6 +71,7 @@ export async function POST(request: NextRequest) {
       id: true,
       name: true,
       role: true,
+      brandAccess: true,
       pinHash: true,
       active: true,
       dailyGoal: true,
@@ -107,15 +117,22 @@ export async function POST(request: NextRequest) {
     role: user.role,
   });
 
+  const brandAccess = normalizeBrandAccess(user.brandAccess);
+  const existingBrandCookie = request.cookies.get(ACTIVE_BRAND_COOKIE_NAME)?.value;
+  const activeBrand = resolveActiveBrand(brandAccess, existingBrandCookie);
+
   const response = NextResponse.json({
     user: {
       id: user.id,
       name: user.name,
       role: user.role,
+      brandAccess,
+      activeBrand,
       dailyGoal: user.dailyGoal,
     },
   });
 
   attachSessionCookie(response, token, request);
+  attachActiveBrandCookie(response, activeBrand, request);
   return response;
 }

@@ -11,6 +11,8 @@ import {
 } from "lucide-react";
 import { BrandLogo } from "@/components/BrandLogo";
 import { ThemeToggle } from "@/components/ThemeToggle";
+import { applyBrandToDocument } from "@/lib/brand";
+import type { BrandKey } from "@/lib/brand";
 import { formatCountdown } from "@/lib/constants";
 import type { RateLimitInfo } from "@/types/crm";
 
@@ -86,6 +88,7 @@ export default function LoginPage() {
         const data = (await res.json()) as {
           error?: string;
           rateLimit?: RateLimitInfo;
+          user?: { activeBrand?: BrandKey };
         };
 
         if (!res.ok) {
@@ -103,6 +106,10 @@ export default function LoginPage() {
             inputRefs.current[0]?.focus();
           }, 40);
           return;
+        }
+
+        if (data.user?.activeBrand) {
+          applyBrandToDocument(data.user.activeBrand);
         }
 
         router.replace("/");

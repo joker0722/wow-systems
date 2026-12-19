@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { requireAdmin } from "@/lib/auth";
+import { userHasBrandAccess } from "@/lib/brand";
 import { validateSameOrigin } from "@/lib/security";
 
 const reviewSaleSchema = z.object({
@@ -24,6 +25,13 @@ export async function PATCH(
   const existing = await prisma.sale.findUnique({ where: { id } });
   if (!existing) {
     return NextResponse.json({ error: "Lançamento de venda não encontrado." }, { status: 404 });
+  }
+
+  if (!userHasBrandAccess(auth.user.brandAccess, existing.brand)) {
+    return NextResponse.json(
+      { error: "Sem permissão para revisar vendas desta marca." },
+      { status: 403 }
+    );
   }
 
   let body: unknown;

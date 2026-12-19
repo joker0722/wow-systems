@@ -154,7 +154,9 @@ export function ErrorStateView({
       </main>
 
       <footer className="border-t border-subtle py-4 text-center text-[11px] text-ink-muted">
-        WOW Systems. Clique na logo a qualquer momento para retornar ao início.
+        <span className="brand-wow-only">WOW Systems. </span>
+        <span className="brand-vendra-only">Vendra. </span>
+        Clique na logo a qualquer momento para retornar ao início.
       </footer>
     </div>
   );

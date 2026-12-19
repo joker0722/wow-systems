@@ -53,7 +53,8 @@ export async function POST(request: NextRequest) {
     );
   }
 
-  const dedupe = await getExistingLeadDedupeSets();
+  const brand = auth.user.activeBrand;
+  const dedupe = await getExistingLeadDedupeSets(brand);
   let imported = 0;
   let skippedDuplicates = 0;
 
@@ -74,6 +75,7 @@ export async function POST(request: NextRequest) {
 
     await prisma.lead.create({
       data: {
+        brand,
         companyName: item.companyName,
         niche: item.niche,
         phone,

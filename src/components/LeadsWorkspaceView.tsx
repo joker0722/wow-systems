@@ -16,6 +16,7 @@ import {
   Users,
   Zap,
 } from "lucide-react";
+import { getBrandMeta } from "@/lib/brand";
 import {
   classifyBrazilianPhone,
   computeLeadScore,
@@ -173,6 +174,11 @@ export function LeadsWorkspaceView({
         <div>
           <h1 className="font-display text-2xl font-bold tracking-tight text-ink sm:text-3xl">
             {screenTitle}
+            {user.brandAccess === "BOTH" && (
+              <span className="ml-2.5 inline-flex align-middle rounded-lg border border-subtle bg-surface px-2.5 py-0.5 font-sans text-xs font-semibold text-ink-secondary">
+                {getBrandMeta(user.activeBrand).name}
+              </span>
+            )}
           </h1>
           <p className="mt-1 text-sm text-ink-secondary">
             {activeRegionLabel}: {displayedLeads.length} empresa
@@ -185,7 +191,7 @@ export function LeadsWorkspaceView({
             <button
               type="button"
               onClick={onOpenQuickCadence}
-              className="inline-flex h-11 shrink-0 items-center justify-center gap-2 rounded-xl border border-emerald-brand/40 bg-emerald-brand/15 px-4 text-xs font-semibold text-emerald-brand transition-colors hover:bg-emerald-brand hover:text-on-accent active:translate-y-px"
+              className="inline-flex h-11 shrink-0 items-center justify-center gap-2 rounded-xl border border-emerald-brand/40 bg-emerald-brand/15 px-4 text-xs font-semibold text-emerald-brand transition-colors hover:bg-emerald-brand hover:text-white active:translate-y-px"
             >
               <Zap className="h-4 w-4" />
               Modo Disparo ({activeQueueCount})

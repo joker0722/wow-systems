@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { requireAdmin } from "@/lib/auth";
+import { normalizeBrandAccess, userHasBrandAccess } from "@/lib/brand";
 import { parseDifficulties } from "@/lib/constants";
 import { logLeadActivity } from "@/lib/lead-activity";
 import { validateSameOrigin } from "@/lib/security";
@@ -42,7 +43,7 @@ export async function POST(
     prisma.lead.findUnique({ where: { id } }),
     prisma.user.findUnique({
       where: { id: parsed.data.targetUserId },
-      select: { id: true, name: true, active: true },
+      select: { id: true, name: true, brandAccess: true, active: true },
     }),
   ]);
 
@@ -50,9 +51,25 @@ export async function POST(
     return NextResponse.json({ error: "Lead não encontrado." }, { status: 404 });
   }
 
+  if (!userHasBrandAccess(auth.user.brandAccess, lead.brand)) {
+    return NextResponse.json(
+      { error: "Sem permissão para transferir leads desta marca." },
+      { status: 403 }
+    );
+  }
+
   if (!targetUser || !targetUser.active) {
     return NextResponse.json(
       { error: "Usuário de destino não encontrado ou inativo." },
+      { status: 400 }
+    );
+  }
+
+  if (!userHasBrandAccess(normalizeBrandAccess(targetUser.brandAccess), lead.brand)) {
+    return NextResponse.json(
+      {
+        error: `${targetUser.name} não tem acesso à marca deste lead. Altere o acesso na aba Equipe antes de transferir.`,
+      },
       { status: 400 }
     );
   }

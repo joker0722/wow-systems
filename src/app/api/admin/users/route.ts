@@ -12,6 +12,7 @@ import {
 const createUserSchema = z.object({
   name: z.string().trim().min(2, "Informe o nome do colaborador.").max(80),
   role: z.enum(["ADMIN", "VENDEDOR"]),
+  brandAccess: z.enum(["WOW", "VENDRA", "BOTH"]).optional(),
   dailyGoal: z.number().int().min(1).max(500).default(25),
   monthlyRevenueGoal: z.number().min(0).max(1_000_000).default(5000),
   commissionPct: z.number().min(0).max(100).default(15),
@@ -48,12 +49,19 @@ export async function GET() {
   const auth = await requireAdmin();
   if (auth.error) return auth.error;
 
+  const where =
+    auth.user.brandAccess === "BOTH"
+      ? {}
+      : { brandAccess: auth.user.activeBrand };
+
   const users = await prisma.user.findMany({
+    where,
     orderBy: [{ role: "asc" }, { createdAt: "asc" }],
     select: {
       id: true,
       name: true,
       role: true,
+      brandAccess: true,
       active: true,
       dailyGoal: true,
       monthlyRevenueGoal: true,
@@ -94,6 +102,17 @@ export async function POST(request: NextRequest) {
     );
   }
 
+  const targetBrandAccess = parsed.data.brandAccess ?? auth.user.activeBrand;
+  if (
+    auth.user.brandAccess !== "BOTH" &&
+    targetBrandAccess !== auth.user.activeBrand
+  ) {
+    return NextResponse.json(
+      { error: "Você só pode cadastrar colaboradores para a sua própria marca." },
+      { status: 403 }
+    );
+  }
+
   const uniquePin = await allocateUniquePin(parsed.data.pin);
   if (!uniquePin) {
     return NextResponse.json(
@@ -112,6 +131,7 @@ export async function POST(request: NextRequest) {
     data: {
       name: parsed.data.name,
       role: parsed.data.role,
+      brandAccess: targetBrandAccess,
       dailyGoal: parsed.data.dailyGoal,
       monthlyRevenueGoal: parsed.data.monthlyRevenueGoal,
       commissionPct: parsed.data.commissionPct,
@@ -123,6 +143,7 @@ export async function POST(request: NextRequest) {
       id: true,
       name: true,
       role: true,
+      brandAccess: true,
       active: true,
       dailyGoal: true,
       monthlyRevenueGoal: true,

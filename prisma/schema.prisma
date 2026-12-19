@@ -10,17 +10,18 @@ datasource db {
 }
 
 model User {
-  id        String   @id @default(cuid())
-  name      String
-  role      String   @default("VENDEDOR") // "ADMIN" | "VENDEDOR"
-  pinHash   String
-  pinLookup String   @unique // HMAC-SHA256 do PIN (garante unicidade sem expor PIN em texto puro)
+  id                 String   @id @default(cuid())
+  name               String
+  role               String   @default("VENDEDOR") // "ADMIN" | "VENDEDOR"
+  brandAccess        String   @default("WOW") // "WOW" | "VENDRA" | "BOTH"
+  pinHash            String
+  pinLookup          String   @unique // HMAC-SHA256 do PIN (garante unicidade sem expor PIN em texto puro)
   active             Boolean  @default(true)
   dailyGoal          Int      @default(25)
   monthlyRevenueGoal Float    @default(5000)
   commissionPct      Float    @default(15)
   createdAt          DateTime @default(now())
-  updatedAt DateTime @updatedAt
+  updatedAt          DateTime @updatedAt
 
   leads          Lead[]
   sales          Sale[]         @relation("SellerSales")
@@ -31,6 +32,7 @@ model User {
   proposals      Proposal[]
 
   @@index([role, active])
+  @@index([brandAccess, active])
 }
 
 model IpRateLimit {
@@ -59,20 +61,21 @@ model LoginAttempt {
 }
 
 model Lead {
-  id            String    @id @default(cuid())
-  companyName   String
-  niche         String
-  phone         String
-  city          String
-  state         String    @default("SP")
-  address       String?
-  googleMapsUrl String?
-  difficulties  String    @default("[]") // JSON array de strings
-  hasWebsite    Boolean   @default(false)
-  websiteUrl    String?
-  status        String    @default("DISPONIVEL") // DISPONIVEL | EM_ATENDIMENTO | CONTATADO | NEGOCIACAO | FECHADO | PERDIDO
-  assignedToId  String?
-  assignedTo    User?     @relation(fields: [assignedToId], references: [id], onDelete: SetNull)
+  id             String    @id @default(cuid())
+  brand          String    @default("WOW") // "WOW" | "VENDRA"
+  companyName    String
+  niche          String
+  phone          String
+  city           String
+  state          String    @default("SP")
+  address        String?
+  googleMapsUrl  String?
+  difficulties   String    @default("[]") // JSON array de strings
+  hasWebsite     Boolean   @default(false)
+  websiteUrl     String?
+  status         String    @default("DISPONIVEL") // DISPONIVEL | EM_ATENDIMENTO | CONTATADO | NEGOCIACAO | FECHADO | PERDIDO
+  assignedToId   String?
+  assignedTo     User?     @relation(fields: [assignedToId], references: [id], onDelete: SetNull)
   assignedAt     DateTime?
   contactedAt    DateTime?
   nextFollowUpAt DateTime?
@@ -87,6 +90,8 @@ model Lead {
   activities LeadActivity[]
   proposals  Proposal[]
 
+  @@index([brand, status, state, city])
+  @@index([brand, assignedToId, status])
   @@index([status, state, city])
   @@index([assignedToId, status])
   @@index([assignedAt, contactedAt])
@@ -108,16 +113,20 @@ model LeadActivity {
 
 model ScriptTemplate {
   id        String   @id @default(cuid())
+  brand     String   @default("WOW") // "WOW" | "VENDRA"
   title     String
   category  String   // SEM_SITE | SITE_ANTIGO | VALORES | FOLLOW_UP | GERAL
   content   String
   priceInfo String?
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
+
+  @@index([brand, createdAt])
 }
 
 model Sale {
   id                  String    @id @default(cuid())
+  brand               String    @default("WOW") // "WOW" | "VENDRA"
   leadId              String
   lead                Lead      @relation(fields: [leadId], references: [id], onDelete: Cascade)
   sellerId            String
@@ -135,6 +144,8 @@ model Sale {
   createdAt           DateTime  @default(now())
   updatedAt           DateTime  @updatedAt
 
+  @@index([brand, sellerId, createdAt])
+  @@index([brand, status, createdAt])
   @@index([sellerId, createdAt])
   @@index([status, createdAt])
 }

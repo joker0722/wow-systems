@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { requireAuth } from "@/lib/auth";
+import { getBrandMeta } from "@/lib/brand";
 import { checkUserAiRateLimit, prospectLeadsWithGemini } from "@/lib/gemini";
 import { validateSameOrigin } from "@/lib/security";
 import { filterOutExistingLeads } from "@/services/prospecting";
@@ -67,9 +68,13 @@ export async function POST(request: NextRequest) {
         : "";
     const rawCandidates = await prospectLeadsWithGemini({
       ...parsed.data,
+      brandName: getBrandMeta(auth.user.activeBrand).name,
       criteria: `${parsed.data.criteria || ""}${excludeHint}`.trim() || undefined,
     });
-    const { fresh: candidates } = await filterOutExistingLeads(rawCandidates);
+    const { fresh: candidates } = await filterOutExistingLeads(
+      rawCandidates,
+      auth.user.activeBrand
+    );
     return NextResponse.json({ candidates });
   } catch (err) {
     const msg = err instanceof Error ? err.message : "Erro ao consultar Gemini AI.";

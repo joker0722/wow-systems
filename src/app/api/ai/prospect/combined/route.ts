@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { requireAuth } from "@/lib/auth";
+import { getBrandMeta } from "@/lib/brand";
 import { classifyBrazilianPhone } from "@/lib/constants";
 import { checkUserAiRateLimit, prospectLeadsWithGemini } from "@/lib/gemini";
 import { searchOsmRealLeads } from "@/lib/osm-places";
@@ -98,6 +99,7 @@ export async function POST(request: NextRequest) {
       niche,
       count: perSourceTarget,
       onlyWhatsApp,
+      brandName: getBrandMeta(auth.user.activeBrand).name,
       criteria: `${
         onlyWithoutSite
           ? `${criteria ? `${criteria}. ` : ""}Priorizar empresas sem site próprio.`
@@ -177,7 +179,8 @@ export async function POST(request: NextRequest) {
   });
 
   const { fresh: freshMerged } = await filterOutExistingLeads(
-    merged.map((x) => x.item)
+    merged.map((x) => x.item),
+    auth.user.activeBrand
   );
   const freshSet = new Set(freshMerged);
   const finalItems = merged.filter((x) => freshSet.has(x.item)).slice(0, count);

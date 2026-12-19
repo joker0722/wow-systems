@@ -24,6 +24,8 @@ export default async function HomePage() {
         id: user.id,
         name: user.name,
         role: user.role,
+        brandAccess: user.brandAccess,
+        activeBrand: user.activeBrand,
         dailyGoal: user.dailyGoal,
       }}
       initialRateLimit={rateLimit}

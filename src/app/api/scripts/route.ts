@@ -16,6 +16,7 @@ export async function GET() {
   if (auth.error) return auth.error;
 
   const scripts = await prisma.scriptTemplate.findMany({
+    where: { brand: auth.user.activeBrand },
     orderBy: { createdAt: "asc" },
   });
 
@@ -47,6 +48,7 @@ export async function POST(request: NextRequest) {
 
   const script = await prisma.scriptTemplate.create({
     data: {
+      brand: auth.user.activeBrand,
       title: parsed.data.title,
       category: parsed.data.category,
       content: parsed.data.content,

@@ -2,14 +2,23 @@ import { SignJWT, jwtVerify } from "jose";
 import { cookies } from "next/headers";
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
+import {
+  ACTIVE_BRAND_COOKIE_NAME,
+  normalizeBrandAccess,
+  resolveActiveBrand,
+} from "@/lib/brand";
+import type { BrandAccess, BrandKey } from "@/lib/brand";
 
 export const SESSION_COOKIE_NAME = "wow_session";
 const SESSION_DURATION_SECONDS = 60 * 60 * 12; // 12 horas
+const BRAND_COOKIE_DURATION_SECONDS = 60 * 60 * 24 * 90; // 90 dias
 
 export type SessionUser = {
   id: string;
   name: string;
   role: "ADMIN" | "VENDEDOR";
+  brandAccess: BrandAccess;
+  activeBrand: BrandKey;
   active: boolean;
   dailyGoal: number;
 };
@@ -91,6 +100,20 @@ export function clearSessionCookie(response: NextResponse, request?: Request): v
   });
 }
 
+export function attachActiveBrandCookie(
+  response: NextResponse,
+  brand: BrandKey,
+  request?: Request
+): void {
+  response.cookies.set(ACTIVE_BRAND_COOKIE_NAME, brand, {
+    httpOnly: true,
+    sameSite: "lax",
+    secure: shouldUseSecureCookie(request),
+    path: "/",
+    maxAge: BRAND_COOKIE_DURATION_SECONDS,
+  });
+}
+
 export async function getSessionUser(): Promise<SessionUser | null> {
   const cookieStore = await cookies();
   const token = cookieStore.get(SESSION_COOKIE_NAME)?.value;
@@ -105,6 +128,7 @@ export async function getSessionUser(): Promise<SessionUser | null> {
       id: true,
       name: true,
       role: true,
+      brandAccess: true,
       active: true,
       dailyGoal: true,
     },
@@ -113,10 +137,16 @@ export async function getSessionUser(): Promise<SessionUser | null> {
   if (!user || !user.active) return null;
   if (user.role !== "ADMIN" && user.role !== "VENDEDOR") return null;
 
+  const brandAccess = normalizeBrandAccess(user.brandAccess);
+  const requestedBrand = cookieStore.get(ACTIVE_BRAND_COOKIE_NAME)?.value;
+  const activeBrand = resolveActiveBrand(brandAccess, requestedBrand);
+
   return {
     id: user.id,
     name: user.name,
     role: user.role,
+    brandAccess,
+    activeBrand,
     active: user.active,
     dailyGoal: user.dailyGoal,
   };

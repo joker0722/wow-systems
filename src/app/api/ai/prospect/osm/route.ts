@@ -42,7 +42,10 @@ export async function POST(request: NextRequest) {
 
   try {
     const rawCandidates = await searchOsmRealLeads(parsed.data);
-    const { fresh: candidates } = await filterOutExistingLeads(rawCandidates);
+    const { fresh: candidates } = await filterOutExistingLeads(
+      rawCandidates,
+      auth.user.activeBrand
+    );
     if (candidates.length === 0) {
       return NextResponse.json(
         {

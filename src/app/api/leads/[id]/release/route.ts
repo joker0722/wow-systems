@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { requireAuth } from "@/lib/auth";
+import { userHasBrandAccess } from "@/lib/brand";
 import { parseDifficulties } from "@/lib/constants";
 import { logLeadActivity } from "@/lib/lead-activity";
 import { validateSameOrigin } from "@/lib/security";
@@ -21,6 +22,13 @@ export async function POST(
   const existing = await prisma.lead.findUnique({ where: { id } });
   if (!existing) {
     return NextResponse.json({ error: "Lead não encontrado." }, { status: 404 });
+  }
+
+  if (!userHasBrandAccess(user.brandAccess, existing.brand)) {
+    return NextResponse.json(
+      { error: "Sem permissão para liberar leads desta marca." },
+      { status: 403 }
+    );
   }
 
   if (user.role !== "ADMIN" && existing.assignedToId !== user.id) {

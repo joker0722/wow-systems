@@ -37,12 +37,13 @@ export async function GET(
 
   const receiptUrl = `/api/uploads/receipt/${filename}`;
 
-  // Verificação de propriedade (IDOR): vendedor só acessa comprovantes das próprias vendas
+  // Verificação de propriedade (IDOR) e isolamento de marca
   if (user.role !== "ADMIN") {
     const ownedSale = await prisma.sale.findFirst({
       where: {
         receiptUrl,
         sellerId: user.id,
+        ...(user.brandAccess === "BOTH" ? {} : { brand: user.activeBrand }),
       },
       select: { id: true },
     });
@@ -50,6 +51,21 @@ export async function GET(
     if (!ownedSale) {
       return NextResponse.json(
         { error: "Sem permissão para visualizar este comprovante." },
+        { status: 403 }
+      );
+    }
+  } else if (user.brandAccess !== "BOTH") {
+    const brandSale = await prisma.sale.findFirst({
+      where: {
+        receiptUrl,
+        brand: user.activeBrand,
+      },
+      select: { id: true },
+    });
+
+    if (!brandSale) {
+      return NextResponse.json(
+        { error: "Sem permissão para visualizar comprovantes de outra marca." },
         { status: 403 }
       );
     }

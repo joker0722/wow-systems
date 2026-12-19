@@ -1,4 +1,5 @@
 import { prisma } from "@/lib/prisma";
+import type { BrandKey } from "@/lib/brand";
 import {
   normalizePhoneDigits,
   sanitizeCsvText,
@@ -53,7 +54,7 @@ export class GooglePlacesProspectingProvider implements ProspectingProvider {
   }
 }
 
-let lastExpirationCheckAt = 0;
+const lastExpirationCheckByScope = new Map<string, number>();
 const EXPIRATION_CHECK_INTERVAL_MS = 5 * 60 * 1000; // 5 minutos
 
 /**
@@ -62,15 +63,19 @@ const EXPIRATION_CHECK_INTERVAL_MS = 5 * 60 * 1000; // 5 minutos
  */
 export async function releaseExpiredUncontactedLeads(options?: {
   force?: boolean;
+  brand?: BrandKey;
 }): Promise<number> {
+  const scopeKey = options?.brand ?? "ALL";
   const now = Date.now();
-  if (!options?.force && now - lastExpirationCheckAt < EXPIRATION_CHECK_INTERVAL_MS) {
+  const lastCheck = lastExpirationCheckByScope.get(scopeKey) ?? 0;
+  if (!options?.force && now - lastCheck < EXPIRATION_CHECK_INTERVAL_MS) {
     return 0;
   }
-  lastExpirationCheckAt = now;
+  lastExpirationCheckByScope.set(scopeKey, now);
   const cutoff = new Date(now - LEAD_EXPIRATION_HOURS * 60 * 60 * 1000);
   const result = await prisma.lead.updateMany({
     where: {
+      ...(options?.brand ? { brand: options.brand } : {}),
       status: "EM_ATENDIMENTO",
       contactedAt: null,
       assignedAt: {
@@ -168,11 +173,12 @@ export function normalizeDedupeCompanyKey(
   return `${norm(companyName)}|${norm(city)}|${norm(state)}`;
 }
 
-export async function getExistingLeadDedupeSets(): Promise<{
+export async function getExistingLeadDedupeSets(brand?: BrandKey): Promise<{
   phones: Set<string>;
   companies: Set<string>;
 }> {
   const existing = await prisma.lead.findMany({
+    where: brand ? { brand } : undefined,
     select: { phone: true, companyName: true, city: true, state: true },
   });
   const phones = new Set<string>();
@@ -187,9 +193,12 @@ export async function getExistingLeadDedupeSets(): Promise<{
 
 export async function filterOutExistingLeads<
   T extends { companyName: string; phone: string; city: string; state: string },
->(candidates: T[]): Promise<{ fresh: T[]; filteredExistingCount: number }> {
+>(
+  candidates: T[],
+  brand?: BrandKey
+): Promise<{ fresh: T[]; filteredExistingCount: number }> {
   if (candidates.length === 0) return { fresh: [], filteredExistingCount: 0 };
-  const dedupe = await getExistingLeadDedupeSets();
+  const dedupe = await getExistingLeadDedupeSets(brand);
   const fresh: T[] = [];
   let filteredExistingCount = 0;
 
@@ -205,7 +214,10 @@ export async function filterOutExistingLeads<
   return { fresh, filteredExistingCount };
 }
 
-export async function importLeadsFromCsv(csvContent: string): Promise<{
+export async function importLeadsFromCsv(
+  csvContent: string,
+  brand: BrandKey = "WOW"
+): Promise<{
   imported: number;
   skipped: number;
   skippedDuplicates: number;
@@ -260,7 +272,7 @@ export async function importLeadsFromCsv(csvContent: string): Promise<{
     };
   }
 
-  const dedupe = await getExistingLeadDedupeSets();
+  const dedupe = await getExistingLeadDedupeSets(brand);
   const dataRows = rows.slice(1, MAX_ROWS + 1);
   let imported = 0;
   let skipped = 0;
@@ -314,6 +326,7 @@ export async function importLeadsFromCsv(csvContent: string): Promise<{
 
     await prisma.lead.create({
       data: {
+        brand,
         companyName: companyName.slice(0, 140),
         niche: niche.slice(0, 80),
         phone,

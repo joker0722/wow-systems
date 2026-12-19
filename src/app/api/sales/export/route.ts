@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { requireAuth } from "@/lib/auth";
+import { getBrandMeta } from "@/lib/brand";
 import { PAYMENT_METHOD_LABELS } from "@/lib/constants";
 
 function csvCell(value: string | number | null | undefined): string {
@@ -15,7 +16,11 @@ export async function GET() {
   if (auth.error) return auth.error;
   const { user } = auth;
 
-  const where = user.role === "VENDEDOR" ? { sellerId: user.id } : {};
+  const brand = user.activeBrand;
+  const where =
+    user.role === "VENDEDOR"
+      ? { brand, sellerId: user.id }
+      : { brand };
 
   const sales = await prisma.sale.findMany({
     where,
@@ -73,12 +78,13 @@ export async function GET() {
 
   const csv = "\uFEFF" + [header.map(csvCell).join(";"), ...rows].join("\r\n");
   const stamp = new Date().toISOString().slice(0, 10);
+  const filePrefix = getBrandMeta(brand).salesExportPrefix;
 
   return new NextResponse(csv, {
     status: 200,
     headers: {
       "Content-Type": "text/csv; charset=utf-8",
-      "Content-Disposition": `attachment; filename="wow-faturamento-${stamp}.csv"`,
+      "Content-Disposition": `attachment; filename="${filePrefix}-${stamp}.csv"`,
       "Cache-Control": "no-store",
     },
   });

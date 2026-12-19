@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { requireAdmin } from "@/lib/auth";
+import { userHasBrandAccess } from "@/lib/brand";
 import { validateSameOrigin } from "@/lib/security";
 
 const updateScriptSchema = z.object({
@@ -26,6 +27,13 @@ export async function PATCH(
   const existing = await prisma.scriptTemplate.findUnique({ where: { id } });
   if (!existing) {
     return NextResponse.json({ error: "Script não encontrado." }, { status: 404 });
+  }
+
+  if (!userHasBrandAccess(auth.user.brandAccess, existing.brand)) {
+    return NextResponse.json(
+      { error: "Sem permissão para editar scripts desta marca." },
+      { status: 403 }
+    );
   }
 
   let body: unknown;
@@ -66,6 +74,13 @@ export async function DELETE(
   const existing = await prisma.scriptTemplate.findUnique({ where: { id } });
   if (!existing) {
     return NextResponse.json({ error: "Script não encontrado." }, { status: 404 });
+  }
+
+  if (!userHasBrandAccess(auth.user.brandAccess, existing.brand)) {
+    return NextResponse.json(
+      { error: "Sem permissão para excluir scripts desta marca." },
+      { status: 403 }
+    );
   }
 
   await prisma.scriptTemplate.delete({ where: { id } });

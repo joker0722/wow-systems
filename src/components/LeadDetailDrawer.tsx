@@ -23,6 +23,7 @@ import {
   Wand2,
   X,
 } from "lucide-react";
+import { getBrandMeta, userHasBrandAccess } from "@/lib/brand";
 import {
   buildWhatsAppDeepLink,
   buildWhatsAppUrl,
@@ -241,11 +242,19 @@ export function LeadDetailDrawer({
         );
       } else {
         setMessageText(
-          `Me chamo ${user.name}, sou da WOW Systems!\n\nTemos uma solução sob medida para ${lead.niche} em ${lead.city}, fácil de utilizar e sem mensalidade obrigatória.\n\nPodemos conversar?`
+          `Me chamo ${user.name}, sou da ${getBrandMeta(user.activeBrand).name}!\n\nTemos uma solução sob medida para ${lead.niche} em ${lead.city}, fácil de utilizar e sem mensalidade obrigatória.\n\nPodemos conversar?`
         );
       }
     }
-  }, [firstMessageScript, followUpScripts, lead, messageStage, timeZone, user.name]);
+  }, [
+    firstMessageScript,
+    followUpScripts,
+    lead,
+    messageStage,
+    timeZone,
+    user.activeBrand,
+    user.name,
+  ]);
 
   const hoursLeftBeforeExpire = useMemo(() => {
     if (!lead || lead.status !== "EM_ATENDIMENTO" || lead.contactedAt || !lead.assignedAt) {
@@ -1148,7 +1157,7 @@ export function LeadDetailDrawer({
                 >
                   <option value="">Selecionar responsável…</option>
                   {sellers
-                    .filter((s) => s.active)
+                    .filter((s) => s.active && userHasBrandAccess(s.brandAccess, user.activeBrand))
                     .map((s) => (
                       <option key={s.id} value={s.id}>
                         {s.name} ({s.role})

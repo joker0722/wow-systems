@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { requireAuth } from "@/lib/auth";
+import { userHasBrandAccess } from "@/lib/brand";
 import { parseDifficulties } from "@/lib/constants";
 import { logLeadActivity } from "@/lib/lead-activity";
 import { validateSameOrigin } from "@/lib/security";
@@ -24,7 +25,7 @@ export async function POST(
   const { id } = await context.params;
 
   // Garante devolução de leads expirados (>24h sem contato) antes da trava
-  await releaseExpiredUncontactedLeads();
+  await releaseExpiredUncontactedLeads({ brand: user.activeBrand });
 
   let markContacted = false;
   try {
@@ -36,10 +37,11 @@ export async function POST(
 
   const now = new Date();
 
-  // Atualização atômica condicional: só sucede se AINDA estiver DISPONIVEL e sem dono
+  // Atualização atômica condicional: só sucede se AINDA estiver DISPONIVEL, sem dono e na marca ativa
   const result = await prisma.lead.updateMany({
     where: {
       id,
+      brand: user.activeBrand,
       status: "DISPONIVEL",
       assignedToId: null,
     },
@@ -54,11 +56,25 @@ export async function POST(
   if (result.count === 0) {
     const exists = await prisma.lead.findUnique({
       where: { id },
-      select: { id: true, status: true, assignedToId: true },
+      select: { id: true, brand: true, status: true, assignedToId: true },
     });
 
     if (!exists) {
       return NextResponse.json({ error: "Lead não encontrado." }, { status: 404 });
+    }
+
+    if (!userHasBrandAccess(user.brandAccess, exists.brand)) {
+      return NextResponse.json(
+        { error: "Sem permissão para assumir leads desta marca." },
+        { status: 403 }
+      );
+    }
+
+    if (exists.brand !== user.activeBrand) {
+      return NextResponse.json(
+        { error: "Alterne para a marca correspondente antes de assumir este lead." },
+        { status: 409 }
+      );
     }
 
     if (exists.assignedToId === user.id) {

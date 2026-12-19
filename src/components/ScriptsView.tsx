@@ -10,6 +10,7 @@ import {
   Trash2,
   X,
 } from "lucide-react";
+import { getBrandMeta } from "@/lib/brand";
 import { getGreetingByTimezone, interpolateScript, SCRIPT_CATEGORIES } from "@/lib/constants";
 import type { CurrentUser, ScriptItem } from "@/types/crm";
 
@@ -129,6 +130,11 @@ export function ScriptsView({ user, scripts, onRefresh, onNotify }: ScriptsViewP
         <div>
           <h1 className="font-display text-2xl font-bold tracking-tight text-ink sm:text-3xl">
             Scripts de Vendas &amp; Valores
+            {user.brandAccess === "BOTH" && (
+              <span className="ml-2.5 inline-flex align-middle rounded-lg border border-subtle bg-surface px-2.5 py-0.5 font-sans text-xs font-semibold text-ink-secondary">
+                {getBrandMeta(user.activeBrand).name}
+              </span>
+            )}
           </h1>
           <p className="mt-1 text-sm text-ink-secondary">
             Mensagens prontas com preenchimento automático de variáveis na ficha do lead.

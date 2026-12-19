@@ -38,6 +38,6 @@ export async function POST(request: NextRequest) {
     }
   }
 
-  const result = await importLeadsFromCsv(csvText);
+  const result = await importLeadsFromCsv(csvText, auth.user.activeBrand);
   return NextResponse.json(result, { status: result.imported > 0 ? 201 : 400 });
 }

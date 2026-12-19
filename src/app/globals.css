@@ -25,6 +25,7 @@
   --text-secondary: #474E5E;
   --text-muted: #6C7488;
   --text-on-accent: #F9FAFB;
+  --text-on-status: #F9FAFB;
   --status-emerald: #059669;
   --status-emerald-hover: #047857;
   --status-emerald-soft: rgba(5, 150, 105, 0.12);
@@ -62,6 +63,7 @@
   --text-secondary: #B1B7C7;
   --text-muted: #767E93;
   --text-on-accent: #F9FAFB;
+  --text-on-status: #F9FAFB;
   --status-emerald: #10B981;
   --status-emerald-hover: #059669;
   --status-emerald-soft: rgba(16, 185, 129, 0.14);
@@ -71,6 +73,63 @@
   --status-danger-soft: rgba(239, 68, 68, 0.14);
   --card-shadow: 0 2px 6px rgba(0, 0, 0, 0.45), 0 18px 36px -14px rgba(0, 0, 0, 0.55);
   --cta-shadow: 0 8px 22px -6px rgba(230, 25, 46, 0.52);
+}
+
+/* VENDRA — TEMA CLARO (Monocromático Arquitetônico Preto & Branco) */
+:root[data-brand="vendra"] {
+  --bg-canvas: #F4F4F5;
+  --bg-surface: #FFFFFF;
+  --bg-elevated: #ECECEF;
+  --bg-hover: #E4E4E7;
+  --logo-plate: transparent;
+  --border-subtle: #DFDFE4;
+  --border-strong: #B8B8C2;
+  --accent-primary: #09090B;
+  --accent-primary-hover: #27272A;
+  --accent-primary-soft: rgba(9, 9, 11, 0.08);
+  --accent-glow: rgba(9, 9, 11, 0.06);
+  --grid-line: rgba(9, 9, 11, 0.05);
+  --panel-rim: inset 0 1px 0 rgba(255, 255, 255, 0.95);
+  --text-primary: #09090B;
+  --text-secondary: #48484F;
+  --text-muted: #71717A;
+  --text-on-accent: #FFFFFF;
+  --text-on-status: #FFFFFF;
+  --card-shadow: 0 1px 2px rgba(9, 9, 11, 0.05), 0 10px 26px -10px rgba(9, 9, 11, 0.08);
+  --cta-shadow: 0 6px 18px -4px rgba(9, 9, 11, 0.30);
+}
+
+/* VENDRA — TEMA ESCURO (Obsidian Monocromático Preto & Branco de Alto Contraste) */
+:root.dark[data-brand="vendra"] {
+  --bg-canvas: #050506;
+  --bg-surface: #0D0D10;
+  --bg-elevated: #16161B;
+  --bg-hover: #202027;
+  --logo-plate: #FAFAFA;
+  --border-subtle: #23232A;
+  --border-strong: #3B3B46;
+  --accent-primary: #FAFAFA;
+  --accent-primary-hover: #E4E4E7;
+  --accent-primary-soft: rgba(250, 250, 250, 0.12);
+  --accent-glow: rgba(255, 255, 255, 0.065);
+  --grid-line: rgba(255, 255, 255, 0.036);
+  --panel-rim: inset 0 1px 0 rgba(255, 255, 255, 0.065);
+  --text-primary: #FAFAFA;
+  --text-secondary: #B4B4BE;
+  --text-muted: #7C7C88;
+  --text-on-accent: #09090B;
+  --text-on-status: #F9FAFB;
+  --card-shadow: 0 2px 6px rgba(0, 0, 0, 0.55), 0 18px 36px -14px rgba(0, 0, 0, 0.72);
+  --cta-shadow: 0 8px 22px -6px rgba(255, 255, 255, 0.22);
+}
+
+/* Alternância instantânea de marca sem FOUC (Splash, Login, Loading e Logo) */
+:root[data-brand="vendra"] .brand-wow-only {
+  display: none !important;
+}
+
+:root:not([data-brand="vendra"]) .brand-vendra-only {
+  display: none !important;
 }
 
 @theme inline {
@@ -138,11 +197,15 @@ body {
   box-shadow: var(--cta-shadow);
 }
 
-/* Garante alto contraste (texto claro) em botões/badges sólidos de cor nos dois temas */
+/* Garante alto contraste em botões/badges sólidos nos dois temas e nas duas marcas */
 .bg-crimson.text-ink,
+.bg-crimson.text-on-accent {
+  color: var(--text-on-accent);
+}
+
 .bg-emerald-brand.text-ink,
 .bg-danger-brand.text-ink {
-  color: var(--text-on-accent);
+  color: var(--text-on-status);
 }
 
 *:focus-visible {

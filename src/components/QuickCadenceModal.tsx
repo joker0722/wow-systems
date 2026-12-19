@@ -12,6 +12,7 @@ import {
   X,
   Zap,
 } from "lucide-react";
+import { getBrandMeta } from "@/lib/brand";
 import {
   buildWhatsAppDeepLink,
   buildWhatsAppUrl,
@@ -99,7 +100,7 @@ export function QuickCadenceModal({
       followUpScripts[0];
     return chosen
       ? interpolateScript(chosen.content, vars)
-      : `Me chamo ${user.name}, sou da WOW Systems!\n\nTemos uma solução sob medida para ${targetLead.niche} em ${targetLead.city}.\n\nPodemos conversar?`;
+      : `Me chamo ${user.name}, sou da ${getBrandMeta(user.activeBrand).name}!\n\nTemos uma solução sob medida para ${targetLead.niche} em ${targetLead.city}.\n\nPodemos conversar?`;
   };
 
   useEffect(() => {

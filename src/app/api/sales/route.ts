@@ -5,6 +5,7 @@ import { head } from "@vercel/blob";
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { requireAuth } from "@/lib/auth";
+import { userHasBrandAccess } from "@/lib/brand";
 import { validateSameOrigin } from "@/lib/security";
 
 function shouldUseVercelBlob(): boolean {
@@ -31,7 +32,11 @@ export async function GET() {
   if (auth.error) return auth.error;
   const { user } = auth;
 
-  const where = user.role === "VENDEDOR" ? { sellerId: user.id } : {};
+  const brand = user.activeBrand;
+  const where =
+    user.role === "VENDEDOR"
+      ? { brand, sellerId: user.id }
+      : { brand };
 
   const sales = await prisma.sale.findMany({
     where,
@@ -112,19 +117,23 @@ export async function GET() {
     });
   }
 
-  // Analytics completo + Funil + Comissões para ADMIN
+  // Analytics completo + Funil + Comissões para ADMIN (filtrado pela marca ativa)
   const [statusCounts, lostReasonsRaw, sellers] = await Promise.all([
     prisma.lead.groupBy({
       by: ["status"],
+      where: { brand },
       _count: { _all: true },
     }),
     prisma.lead.groupBy({
       by: ["lossReason"],
-      where: { status: "PERDIDO" },
+      where: { brand, status: "PERDIDO" },
       _count: { _all: true },
     }),
     prisma.user.findMany({
-      where: { active: true },
+      where: {
+        active: true,
+        brandAccess: { in: [brand, "BOTH"] },
+      },
       select: {
         id: true,
         name: true,
@@ -306,6 +315,13 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: "Lead não encontrado." }, { status: 404 });
   }
 
+  if (!userHasBrandAccess(user.brandAccess, lead.brand)) {
+    return NextResponse.json(
+      { error: "Sem permissão para registrar venda em leads desta marca." },
+      { status: 403 }
+    );
+  }
+
   // Vendedor só pode fechar lead que esteja sob sua responsabilidade
   if (user.role !== "ADMIN" && lead.assignedToId !== user.id) {
     return NextResponse.json(
@@ -326,6 +342,7 @@ export async function POST(request: NextRequest) {
   const sale = await prisma.$transaction(async (tx) => {
     const created = await tx.sale.create({
       data: {
+        brand: lead.brand,
         leadId: lead.id,
         sellerId,
         amount: data.amount,

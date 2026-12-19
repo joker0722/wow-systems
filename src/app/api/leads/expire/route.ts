@@ -12,12 +12,17 @@ export async function GET(request: NextRequest) {
     Boolean(cronHeader) ||
     (Boolean(cronSecret) && authHeader === `Bearer ${cronSecret}`);
 
+  let brandFilter: "WOW" | "VENDRA" | undefined;
   if (!authorizedByCron) {
     const auth = await requireAdmin();
     if (auth.error) return auth.error;
+    brandFilter = auth.user.activeBrand;
   }
 
-  const releasedCount = await releaseExpiredUncontactedLeads({ force: true });
+  const releasedCount = await releaseExpiredUncontactedLeads({
+    force: true,
+    brand: brandFilter,
+  });
   return NextResponse.json({ ok: true, releasedCount });
 }
 
@@ -29,6 +34,9 @@ export async function POST(request: NextRequest) {
   const auth = await requireAdmin();
   if (auth.error) return auth.error;
 
-  const releasedCount = await releaseExpiredUncontactedLeads({ force: true });
+  const releasedCount = await releaseExpiredUncontactedLeads({
+    force: true,
+    brand: auth.user.activeBrand,
+  });
   return NextResponse.json({ releasedCount });
 }

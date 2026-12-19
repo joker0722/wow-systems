@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { requireAuth } from "@/lib/auth";
+import { getBrandMeta, userHasBrandAccess } from "@/lib/brand";
 import { parseDifficulties } from "@/lib/constants";
 import { checkUserAiRateLimit, runSalesCopilotWithGemini } from "@/lib/gemini";
 import { validateSameOrigin } from "@/lib/security";
@@ -58,6 +59,12 @@ export async function POST(request: NextRequest) {
   if (parsed.data.leadId) {
     const lead = await prisma.lead.findUnique({ where: { id: parsed.data.leadId } });
     if (lead) {
+      if (!userHasBrandAccess(auth.user.brandAccess, lead.brand)) {
+        return NextResponse.json(
+          { error: "Sem permissão para usar dados de leads desta marca." },
+          { status: 403 }
+        );
+      }
       if (
         auth.user.role === "VENDEDOR" &&
         lead.status !== "DISPONIVEL" &&
@@ -85,6 +92,7 @@ export async function POST(request: NextRequest) {
       mode: parsed.data.mode,
       prompt: parsed.data.prompt,
       sellerName: auth.user.name,
+      brandName: getBrandMeta(auth.user.activeBrand).name,
       lead: leadContext,
     });
     return NextResponse.json({ content });

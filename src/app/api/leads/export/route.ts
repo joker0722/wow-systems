@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { requireAdmin } from "@/lib/auth";
+import { getBrandMeta } from "@/lib/brand";
 import { parseDifficulties } from "@/lib/constants";
 import { sanitizeCsvText } from "@/lib/security";
 
@@ -13,7 +14,9 @@ export async function GET() {
   const auth = await requireAdmin();
   if (auth.error) return auth.error;
 
+  const brand = auth.user.activeBrand;
   const leads = await prisma.lead.findMany({
+    where: { brand },
     orderBy: { createdAt: "desc" },
     include: {
       assignedTo: { select: { name: true } },
@@ -52,11 +55,12 @@ export async function GET() {
 
   const csvBody = `\uFEFF${[header, ...rows].join("\r\n")}`;
 
+  const filename = getBrandMeta(brand).leadsExportFilename;
   return new NextResponse(csvBody, {
     status: 200,
     headers: {
       "Content-Type": "text/csv; charset=utf-8",
-      "Content-Disposition": 'attachment; filename="wow-systems-leads.csv"',
+      "Content-Disposition": `attachment; filename="${filename}"`,
       "X-Content-Type-Options": "nosniff",
       "Cache-Control": "no-store",
     },

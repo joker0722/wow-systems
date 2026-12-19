@@ -1,9 +1,15 @@
+import type { BrandAccess, BrandKey } from "@/lib/brand";
+
+export type { BrandAccess, BrandKey };
+
 export type UserRole = "ADMIN" | "VENDEDOR";
 
 export type CurrentUser = {
   id: string;
   name: string;
   role: UserRole;
+  brandAccess: BrandAccess;
+  activeBrand: BrandKey;
   dailyGoal: number;
 };
 
@@ -67,6 +73,7 @@ export type LeadSaleRef = {
 
 export type LeadItem = {
   id: string;
+  brand?: BrandKey;
   companyName: string;
   niche: string;
   phone: string;
@@ -123,6 +130,7 @@ export type WorkspaceKpis = {
 
 export type ScriptItem = {
   id: string;
+  brand?: BrandKey;
   title: string;
   category: "PRIMEIRA_MENSAGEM" | "SEM_SITE" | "SITE_ANTIGO" | "VALORES" | "FOLLOW_UP" | "GERAL";
   content: string;
@@ -132,6 +140,7 @@ export type ScriptItem = {
 
 export type SaleItem = {
   id: string;
+  brand?: BrandKey;
   leadId: string;
   sellerId: string;
   amount: number;
@@ -237,6 +246,7 @@ export type AdminUserItem = {
   id: string;
   name: string;
   role: UserRole;
+  brandAccess: BrandAccess;
   active: boolean;
   dailyGoal: number;
   monthlyRevenueGoal?: number;
