@@ -13,6 +13,8 @@ const createUserSchema = z.object({
   name: z.string().trim().min(2, "Informe o nome do colaborador.").max(80),
   role: z.enum(["ADMIN", "VENDEDOR"]),
   dailyGoal: z.number().int().min(1).max(500).default(25),
+  monthlyRevenueGoal: z.number().min(0).max(1_000_000).default(5000),
+  commissionPct: z.number().min(0).max(100).default(15),
   pin: z
     .string()
     .regex(/^\d{6}$/, "O PIN deve ter exatamente 6 dígitos numéricos.")
@@ -54,6 +56,8 @@ export async function GET() {
       role: true,
       active: true,
       dailyGoal: true,
+      monthlyRevenueGoal: true,
+      commissionPct: true,
       createdAt: true,
       _count: {
         select: {
@@ -109,6 +113,8 @@ export async function POST(request: NextRequest) {
       name: parsed.data.name,
       role: parsed.data.role,
       dailyGoal: parsed.data.dailyGoal,
+      monthlyRevenueGoal: parsed.data.monthlyRevenueGoal,
+      commissionPct: parsed.data.commissionPct,
       pinHash,
       pinLookup,
       active: true,
@@ -119,6 +125,8 @@ export async function POST(request: NextRequest) {
       role: true,
       active: true,
       dailyGoal: true,
+      monthlyRevenueGoal: true,
+      commissionPct: true,
       createdAt: true,
     },
   });

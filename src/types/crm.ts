@@ -170,13 +170,32 @@ export type SalesSummary = {
   pendingCount: number;
   rejectedCount: number;
   averageTicket: number;
+  commissionPct?: number;
+  myCommissionApproved?: number;
+  monthlyRevenueGoal?: number;
+  myGoalPct?: number;
   conversionRate?: number;
+  funnel?: {
+    totalLeads: number;
+    availableCount: number;
+    inProgressCount: number;
+    contactedCount: number;
+    negotiationCount: number;
+    closedCount: number;
+    lostCount: number;
+    lossBreakdown: Array<{ reason: string; count: number }>;
+  };
   sellerRanking?: Array<{
     sellerId: string;
     sellerName: string;
     approvedTotal: number;
+    monthApprovedTotal: number;
     pendingTotal: number;
     salesCount: number;
+    commissionPct: number;
+    commissionAmount: number;
+    monthlyRevenueGoal: number;
+    goalPct: number;
   }>;
 };
 

@@ -4,10 +4,12 @@ import React, { useState } from "react";
 import {
   CheckCircle2,
   Clock,
+  Download,
   Eye,
+  TrendingUp,
   XCircle,
 } from "lucide-react";
-import { formatBRL, PAYMENT_METHOD_LABELS } from "@/lib/constants";
+import { formatBRL, getLossReasonLabel, PAYMENT_METHOD_LABELS } from "@/lib/constants";
 import { ReceiptViewerModal } from "@/components/ReceiptViewerModal";
 import type { CurrentUser, SaleItem, SalesSummary } from "@/types/crm";
 
@@ -67,15 +69,25 @@ export function BillingView({
 
   return (
     <div className="space-y-5">
-      <div>
-        <h1 className="font-display text-2xl font-bold tracking-tight text-ink sm:text-3xl">
-          {isAdmin ? "Faturamento & Comprovantes" : "Minhas Vendas & Comprovantes"}
-        </h1>
-        <p className="mt-1 text-sm text-ink-secondary">
-          {isAdmin
-            ? "Receita mensal, ticket médio, ranking da equipe e conferência de comprovantes."
-            : "Acompanhe suas vendas fechadas e o status de aprovação dos comprovantes."}
-        </p>
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+        <div>
+          <h1 className="font-display text-2xl font-bold tracking-tight text-ink sm:text-3xl">
+            {isAdmin ? "Faturamento & Comprovantes" : "Minhas Vendas & Comprovantes"}
+          </h1>
+          <p className="mt-1 text-sm text-ink-secondary">
+            {isAdmin
+              ? "Receita mensal, funil de conversão, comissões da equipe e conferência de comprovantes."
+              : "Acompanhe suas vendas fechadas, meta mensal, comissão e aprovação dos comprovantes."}
+          </p>
+        </div>
+
+        <a
+          href="/api/sales/export"
+          className="inline-flex h-10 shrink-0 items-center justify-center gap-2 rounded-xl border border-subtle bg-surface px-4 text-xs font-semibold text-ink transition-colors hover:border-crimson/50 hover:text-crimson"
+        >
+          <Download className="h-4 w-4" />
+          Exportar CSV (Excel)
+        </a>
       </div>
 
       {/* Faixa unificada de métricas financeiras */}
@@ -129,33 +141,149 @@ export function BillingView({
         </div>
       </section>
 
-      {/* Ranking (Admin) */}
+      {/* Meta Mensal & Comissão do Vendedor (isolado) */}
+      {!isAdmin && summary && (
+        <section className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+          <div className="rounded-2xl border border-subtle bg-surface p-4 sm:p-5">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-xs font-medium text-ink-secondary">Minha meta mensal</span>
+              <span className="font-mono text-xs font-semibold text-crimson tabular-nums">
+                {summary.myGoalPct ?? 0}%
+              </span>
+            </div>
+            <div className="mt-1.5 font-mono text-lg font-bold text-ink tabular-nums">
+              {formatBRL(summary.monthRevenueApproved)}{" "}
+              <span className="text-xs font-normal text-ink-muted">
+                / {formatBRL(summary.monthlyRevenueGoal ?? 5000)}
+              </span>
+            </div>
+            <div className="mt-3 h-2 w-full overflow-hidden rounded-full bg-elevated">
+              <div
+                className="h-full rounded-full bg-crimson"
+                style={{ width: `${summary.myGoalPct ?? 0}%` }}
+              />
+            </div>
+          </div>
+
+          <div className="rounded-2xl border border-subtle bg-surface p-4 sm:p-5">
+            <span className="text-xs font-medium text-ink-secondary">
+              Minha comissão estimada ({summary.commissionPct ?? 15}%)
+            </span>
+            <div className="mt-1.5 font-mono text-2xl font-bold text-emerald-brand tabular-nums">
+              {formatBRL(summary.myCommissionApproved ?? 0)}
+            </div>
+            <p className="mt-1 text-xs text-ink-muted">
+              Calculada sobre suas vendas aprovadas no mês atual
+            </p>
+          </div>
+        </section>
+      )}
+
+      {/* Funil de Conversão & Motivos de Perda (Admin) */}
+      {isAdmin && summary?.funnel && (
+        <section className="grid grid-cols-1 gap-4 lg:grid-cols-3">
+          <div className="rounded-2xl border border-subtle bg-surface p-4 sm:p-5 lg:col-span-2">
+            <div className="mb-3 flex items-center justify-between">
+              <h2 className="flex items-center gap-2 text-sm font-semibold text-ink">
+                <TrendingUp className="h-4 w-4 text-crimson" />
+                Funil comercial ({summary.funnel.totalLeads} leads na base)
+              </h2>
+              <span className="font-mono text-xs font-semibold text-emerald-brand">
+                Conversão: {summary.conversionRate ?? 0}%
+              </span>
+            </div>
+            <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-6">
+              {[
+                { label: "Livres", value: summary.funnel.availableCount, tone: "text-ink" },
+                { label: "Assumidos", value: summary.funnel.inProgressCount, tone: "text-ink" },
+                { label: "Contatados", value: summary.funnel.contactedCount, tone: "text-amber-brand" },
+                { label: "Negociação", value: summary.funnel.negotiationCount, tone: "text-crimson" },
+                { label: "Fechados", value: summary.funnel.closedCount, tone: "text-emerald-brand" },
+                { label: "Perdidos", value: summary.funnel.lostCount, tone: "text-danger-brand" },
+              ].map((step) => (
+                <div key={step.label} className="rounded-xl bg-canvas p-3 text-center">
+                  <div className={`font-mono text-lg font-bold tabular-nums ${step.tone}`}>
+                    {step.value}
+                  </div>
+                  <div className="mt-0.5 text-[11px] text-ink-muted">{step.label}</div>
+                </div>
+              ))}
+            </div>
+          </div>
+
+          <div className="rounded-2xl border border-subtle bg-surface p-4 sm:p-5">
+            <h2 className="mb-3 text-sm font-semibold text-ink">Motivos de perda</h2>
+            {summary.funnel.lossBreakdown.length === 0 ? (
+              <p className="text-xs text-ink-muted">Nenhum lead perdido registrado ainda.</p>
+            ) : (
+              <ul className="space-y-2">
+                {summary.funnel.lossBreakdown.slice(0, 5).map((item) => (
+                  <li
+                    key={item.reason}
+                    className="flex items-center justify-between rounded-lg bg-canvas px-3 py-2 text-xs"
+                  >
+                    <span className="truncate text-ink-secondary">
+                      {getLossReasonLabel(item.reason)}
+                    </span>
+                    <span className="ml-2 font-mono font-semibold text-danger-brand tabular-nums">
+                      {item.count}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+        </section>
+      )}
+
+      {/* Ranking com Comissões & Metas (Admin) */}
       {isAdmin && summary?.sellerRanking && summary.sellerRanking.length > 0 && (
         <section className="rounded-2xl border border-subtle bg-surface p-4 sm:p-5">
-          <h2 className="mb-3 text-sm font-semibold text-ink">Ranking de vendedores</h2>
-          <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-3">
+          <h2 className="mb-3 text-sm font-semibold text-ink">
+            Ranking, comissões & metas mensais
+          </h2>
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
             {summary.sellerRanking.map((row, idx) => (
               <div
                 key={row.sellerId}
-                className="flex items-center justify-between rounded-xl bg-canvas px-4 py-3"
+                className="space-y-2 rounded-xl bg-canvas px-4 py-3"
               >
-                <div className="min-w-0">
-                  <div className="flex items-center gap-2">
-                    <span className="font-mono text-xs font-semibold text-crimson">
-                      #{idx + 1}
-                    </span>
-                    <span className="truncate text-xs font-semibold text-ink">
-                      {row.sellerName}
-                    </span>
+                <div className="flex items-center justify-between gap-2">
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-2">
+                      <span className="font-mono text-xs font-semibold text-crimson">
+                        #{idx + 1}
+                      </span>
+                      <span className="truncate text-xs font-semibold text-ink">
+                        {row.sellerName}
+                      </span>
+                    </div>
+                    <p className="mt-0.5 text-[11px] text-ink-muted">
+                      {row.salesCount} aprovada{row.salesCount === 1 ? "" : "s"}
+                      {row.pendingTotal > 0 ? ` (+ ${formatBRL(row.pendingTotal)} pend.)` : ""}
+                    </p>
                   </div>
-                  <p className="mt-0.5 text-[11px] text-ink-muted">
-                    {row.salesCount} aprovada{row.salesCount === 1 ? "" : "s"}
-                    {row.pendingTotal > 0 ? ` (+ ${formatBRL(row.pendingTotal)} pend.)` : ""}
-                  </p>
+                  <div className="text-right">
+                    <div className="font-mono text-sm font-semibold text-emerald-brand tabular-nums">
+                      {formatBRL(row.approvedTotal)}
+                    </div>
+                    <div className="font-mono text-[10px] text-ink-muted tabular-nums">
+                      Comissão ({row.commissionPct}%): {formatBRL(row.commissionAmount)}
+                    </div>
+                  </div>
                 </div>
-                <span className="font-mono text-sm font-semibold text-emerald-brand tabular-nums">
-                  {formatBRL(row.approvedTotal)}
-                </span>
+                <div>
+                  <div className="mb-1 flex items-center justify-between text-[10px] text-ink-muted">
+                    <span>Meta mês: {formatBRL(row.monthlyRevenueGoal)}</span>
+                    <span className="font-mono font-semibold text-ink">{row.goalPct}%</span>
+                  </div>
+                  <div className="h-1.5 w-full overflow-hidden rounded-full bg-elevated">
+                    <div
+                      className="h-full rounded-full bg-crimson"
+                      style={{ width: `${row.goalPct}%` }}
+                    />
+                  </div>
+                </div>
               </div>
             ))}
           </div>

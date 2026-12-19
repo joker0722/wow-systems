@@ -80,6 +80,20 @@ export async function GET() {
   const averageTicket = approvedCount > 0 ? totalApprovedAllTime / approvedCount : 0;
 
   if (user.role === "VENDEDOR") {
+    const selfUser = await prisma.user.findUnique({
+      where: { id: user.id },
+      select: { commissionPct: true, monthlyRevenueGoal: true },
+    });
+    const commissionPct = selfUser?.commissionPct ?? 15;
+    const monthlyRevenueGoal = selfUser?.monthlyRevenueGoal ?? 5000;
+    const myCommissionApproved = Number(
+      ((monthRevenueApproved * commissionPct) / 100).toFixed(2)
+    );
+    const myGoalPct =
+      monthlyRevenueGoal > 0
+        ? Math.min(100, Math.round((monthRevenueApproved / monthlyRevenueGoal) * 100))
+        : 0;
+
     return NextResponse.json({
       sales,
       summary: {
@@ -90,32 +104,76 @@ export async function GET() {
         pendingCount: sales.filter((s) => s.status === "PENDENTE").length,
         rejectedCount: sales.filter((s) => s.status === "REJEITADO").length,
         averageTicket,
+        commissionPct,
+        myCommissionApproved,
+        monthlyRevenueGoal,
+        myGoalPct,
       },
     });
   }
 
-  // Analytics completo para ADMIN
-  const [totalContactedOrBeyond, closedLeadsCount, sellers] = await Promise.all([
-    prisma.lead.count({
-      where: {
-        status: { in: ["CONTATADO", "NEGOCIACAO", "FECHADO", "PERDIDO"] },
-      },
+  // Analytics completo + Funil + Comissões para ADMIN
+  const [statusCounts, lostReasonsRaw, sellers] = await Promise.all([
+    prisma.lead.groupBy({
+      by: ["status"],
+      _count: { _all: true },
     }),
-    prisma.lead.count({ where: { status: "FECHADO" } }),
+    prisma.lead.groupBy({
+      by: ["lossReason"],
+      where: { status: "PERDIDO" },
+      _count: { _all: true },
+    }),
     prisma.user.findMany({
       where: { active: true },
-      select: { id: true, name: true, role: true },
+      select: {
+        id: true,
+        name: true,
+        role: true,
+        commissionPct: true,
+        monthlyRevenueGoal: true,
+      },
     }),
   ]);
 
+  const countByStatus = new Map<string, number>();
+  let totalLeads = 0;
+  for (const row of statusCounts) {
+    countByStatus.set(row.status, row._count._all);
+    totalLeads += row._count._all;
+  }
+
+  const availableCount = countByStatus.get("DISPONIVEL") ?? 0;
+  const inProgressCount = countByStatus.get("EM_ATENDIMENTO") ?? 0;
+  const contactedCount = countByStatus.get("CONTATADO") ?? 0;
+  const negotiationCount = countByStatus.get("NEGOCIACAO") ?? 0;
+  const closedCount = countByStatus.get("FECHADO") ?? 0;
+  const lostCount = countByStatus.get("PERDIDO") ?? 0;
+
+  const totalContactedOrBeyond = contactedCount + negotiationCount + closedCount + lostCount;
   const conversionRate =
     totalContactedOrBeyond > 0
-      ? Number(((closedLeadsCount / totalContactedOrBeyond) * 100).toFixed(1))
+      ? Number(((closedCount / totalContactedOrBeyond) * 100).toFixed(1))
       : 0;
+
+  const lossBreakdown = lostReasonsRaw
+    .map((r) => ({
+      reason: r.lossReason || "OUTRO",
+      count: r._count._all,
+    }))
+    .sort((a, b) => b.count - a.count);
 
   const rankingMap = new Map<
     string,
-    { sellerId: string; sellerName: string; approvedTotal: number; pendingTotal: number; salesCount: number }
+    {
+      sellerId: string;
+      sellerName: string;
+      approvedTotal: number;
+      monthApprovedTotal: number;
+      pendingTotal: number;
+      salesCount: number;
+      commissionPct: number;
+      monthlyRevenueGoal: number;
+    }
   >();
 
   for (const seller of sellers) {
@@ -123,8 +181,11 @@ export async function GET() {
       sellerId: seller.id,
       sellerName: seller.name,
       approvedTotal: 0,
+      monthApprovedTotal: 0,
       pendingTotal: 0,
       salesCount: 0,
+      commissionPct: seller.commissionPct ?? 15,
+      monthlyRevenueGoal: seller.monthlyRevenueGoal ?? 5000,
     });
   }
 
@@ -133,21 +194,34 @@ export async function GET() {
       sellerId: s.sellerId,
       sellerName: s.seller.name,
       approvedTotal: 0,
+      monthApprovedTotal: 0,
       pendingTotal: 0,
       salesCount: 0,
+      commissionPct: 15,
+      monthlyRevenueGoal: 5000,
     };
     if (s.status === "APROVADO") {
       entry.approvedTotal += s.amount;
       entry.salesCount += 1;
+      if (s.createdAt >= startOfMonth) {
+        entry.monthApprovedTotal += s.amount;
+      }
     } else if (s.status === "PENDENTE") {
       entry.pendingTotal += s.amount;
     }
     rankingMap.set(s.sellerId, entry);
   }
 
-  const sellerRanking = Array.from(rankingMap.values()).sort(
-    (a, b) => b.approvedTotal - a.approvedTotal || b.pendingTotal - a.pendingTotal
-  );
+  const sellerRanking = Array.from(rankingMap.values())
+    .map((row) => ({
+      ...row,
+      commissionAmount: Number(((row.monthApprovedTotal * row.commissionPct) / 100).toFixed(2)),
+      goalPct:
+        row.monthlyRevenueGoal > 0
+          ? Math.min(100, Math.round((row.monthApprovedTotal / row.monthlyRevenueGoal) * 100))
+          : 0,
+    }))
+    .sort((a, b) => b.approvedTotal - a.approvedTotal || b.pendingTotal - a.pendingTotal);
 
   return NextResponse.json({
     sales,
@@ -160,6 +234,16 @@ export async function GET() {
       rejectedCount: sales.filter((s) => s.status === "REJEITADO").length,
       averageTicket,
       conversionRate,
+      funnel: {
+        totalLeads,
+        availableCount,
+        inProgressCount,
+        contactedCount,
+        negotiationCount,
+        closedCount,
+        lostCount,
+        lossBreakdown,
+      },
       sellerRanking,
     },
   });

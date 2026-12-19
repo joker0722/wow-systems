@@ -15,9 +15,11 @@ model User {
   role      String   @default("VENDEDOR") // "ADMIN" | "VENDEDOR"
   pinHash   String
   pinLookup String   @unique // HMAC-SHA256 do PIN (garante unicidade sem expor PIN em texto puro)
-  active    Boolean  @default(true)
-  dailyGoal Int      @default(25)
-  createdAt DateTime @default(now())
+  active             Boolean  @default(true)
+  dailyGoal          Int      @default(25)
+  monthlyRevenueGoal Float    @default(5000)
+  commissionPct      Float    @default(15)
+  createdAt          DateTime @default(now())
   updatedAt DateTime @updatedAt
 
   leads          Lead[]

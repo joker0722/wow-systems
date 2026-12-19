@@ -14,6 +14,8 @@ const updateUserSchema = z.object({
   role: z.enum(["ADMIN", "VENDEDOR"]).optional(),
   active: z.boolean().optional(),
   dailyGoal: z.number().int().min(1).max(500).optional(),
+  monthlyRevenueGoal: z.number().min(0).max(1_000_000).optional(),
+  commissionPct: z.number().min(0).max(100).optional(),
   pin: z.string().regex(/^\d{6}$/, "O PIN deve ter exatamente 6 dígitos numéricos.").optional(),
   generateNewPin: z.boolean().optional(),
 });
@@ -81,6 +83,10 @@ export async function PATCH(
   if (data.role !== undefined) updatePayload.role = data.role;
   if (data.active !== undefined) updatePayload.active = data.active;
   if (data.dailyGoal !== undefined) updatePayload.dailyGoal = data.dailyGoal;
+  if (data.monthlyRevenueGoal !== undefined) {
+    updatePayload.monthlyRevenueGoal = data.monthlyRevenueGoal;
+  }
+  if (data.commissionPct !== undefined) updatePayload.commissionPct = data.commissionPct;
 
   let generatedPin: string | undefined;
 
