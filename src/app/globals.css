@@ -228,6 +228,43 @@ select {
   animation: pin-shake 0.38s var(--ease-out-crisp) both;
 }
 
+/* Tela de carregamento inicial (Splash Screen — Mobile & Desktop PWA) */
+html.wow-splash-skip #wow-boot-splash {
+  display: none !important;
+}
+
+@keyframes wow-splash-bar {
+  0% {
+    transform: translateX(-100%);
+  }
+  50% {
+    transform: translateX(0%);
+  }
+  100% {
+    transform: translateX(100%);
+  }
+}
+
+@keyframes wow-splash-pulse {
+  0%,
+  100% {
+    opacity: 0.45;
+    transform: scale(0.96);
+  }
+  50% {
+    opacity: 0.85;
+    transform: scale(1.04);
+  }
+}
+
+.wow-splash-bar-fill {
+  animation: wow-splash-bar 1.25s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+}
+
+.wow-splash-glow {
+  animation: wow-splash-pulse 2s ease-in-out infinite;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .animate-pin-shake {
     animation: none;

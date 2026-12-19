@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import { PwaRegister } from "@/components/PwaRegister";
+import { AppSplashScreen } from "@/components/AppSplashScreen";
 import "./globals.css";
 
 export const viewport: Viewport = {
@@ -32,7 +33,7 @@ export const metadata: Metadata = {
   },
 };
 
-const themeInitScript = `(function(){try{var t=localStorage.getItem("wow_theme");var isDark=t?t==="dark":true;document.documentElement.classList.toggle("dark",isDark);}catch(e){document.documentElement.classList.add("dark");}})();`;
+const themeInitScript = `(function(){try{var t=localStorage.getItem("wow_theme");var isDark=t?t==="dark":true;document.documentElement.classList.toggle("dark",isDark);if(sessionStorage.getItem("wow_splash_seen")==="1"){document.documentElement.classList.add("wow-splash-skip");}}catch(e){document.documentElement.classList.add("dark");}})();`;
 
 export default function RootLayout({
   children,
@@ -51,6 +52,7 @@ export default function RootLayout({
         />
       </head>
       <body className="bg-canvas text-ink antialiased selection:bg-crimson/25 selection:text-ink">
+        <AppSplashScreen />
         <PwaRegister />
         {children}
       </body>
