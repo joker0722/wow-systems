@@ -453,6 +453,14 @@ export function AdminPanelView({
               {t.label}
             </button>
           ))}
+          <a
+            href="/api/admin/backup"
+            className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-lg border border-subtle bg-surface px-3 text-xs font-medium text-ink-secondary transition-colors hover:border-emerald-brand/50 hover:text-emerald-brand"
+            title="Baixar backup completo em JSON (leads, vendas, scripts e propostas)"
+          >
+            <Download className="h-3.5 w-3.5" />
+            Backup JSON
+          </a>
         </div>
       </div>
 

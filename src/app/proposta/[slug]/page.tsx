@@ -42,7 +42,7 @@ export default async function PublicProposalPage(props: {
     <main className="min-h-dvh bg-canvas px-4 py-8 text-ink sm:py-12">
       <div className="mx-auto max-w-2xl space-y-6">
         <div className="flex items-center justify-between">
-          <BrandLogo variant="full" subtitle="PROPOSTA COMERCIAL" />
+          <BrandLogo />
           <span className="rounded-lg border border-subtle bg-surface px-3 py-1 font-mono text-xs text-ink-secondary">
             #{proposal.slug.slice(-6).toUpperCase()}
           </span>

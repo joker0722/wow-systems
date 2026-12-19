@@ -15,6 +15,7 @@ import {
   LogOut,
   MapPin,
   Menu,
+  RefreshCw,
   Search,
   Settings,
   ShieldCheck,
@@ -165,6 +166,7 @@ export function WorkspaceShell({ initialUser, initialRateLimit }: WorkspaceShell
   const [selectedLeadId, setSelectedLeadId] = useState<string | null>(null);
   const [closingSaleLead, setClosingSaleLead] = useState<LeadItem | null>(null);
   const [claimingId, setClaimingId] = useState<string | null>(null);
+  const [manualRefreshing, setManualRefreshing] = useState(false);
   const [toast, setToast] = useState<{ msg: string; tone: "success" | "error" } | null>(null);
 
   const cityPopoverRef = useRef<HTMLDivElement | null>(null);
@@ -757,6 +759,16 @@ export function WorkspaceShell({ initialUser, initialRateLimit }: WorkspaceShell
     }
   };
 
+  const handleManualRefresh = async () => {
+    setManualRefreshing(true);
+    try {
+      await refreshAll();
+      notify("Dados atualizados.");
+    } finally {
+      setManualRefreshing(false);
+    }
+  };
+
   const handleGoHome = () => {
     setActiveNav("regional");
     setSelectedLeadId(null);
@@ -1191,6 +1203,19 @@ export function WorkspaceShell({ initialUser, initialRateLimit }: WorkspaceShell
                   <SlidersHorizontal className="h-4 w-4" />
                 </button>
               )}
+
+              <button
+                type="button"
+                disabled={manualRefreshing}
+                onClick={() => void handleManualRefresh()}
+                title="Atualizar dados manualmente"
+                aria-label="Atualizar dados manualmente"
+                className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-subtle bg-canvas text-ink-secondary transition-colors hover:border-strong hover:text-ink disabled:opacity-50 sm:h-9 sm:w-9"
+              >
+                <RefreshCw
+                  className={`h-4 w-4 ${manualRefreshing ? "animate-spin text-crimson" : ""}`}
+                />
+              </button>
 
               <ThemeToggle variant="icon" />
 
