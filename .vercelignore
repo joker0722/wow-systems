@@ -1,0 +1,16 @@
+node_modules
+.next
+.env
+.env.local
+.env.*.local
+prisma/dev.db
+prisma/dev.db-journal
+public/uploads/comprovantes/*
+!public/uploads/comprovantes/.gitkeep
+discloud
+discloud.config
+.discloudignore
+projeto.md
+*.zip
+*.log
+tsconfig.tsbuildinfo

@@ -1,0 +1,241 @@
+export type UserRole = "ADMIN" | "VENDEDOR";
+
+export type CurrentUser = {
+  id: string;
+  name: string;
+  role: UserRole;
+  dailyGoal: number;
+};
+
+export type RateLimitInfo = {
+  ip: string;
+  blocked: boolean;
+  failedAttempts: number;
+  remainingAttempts: number;
+  strikeCount: number;
+  lockedUntil: string | null;
+  remainingSeconds: number;
+};
+
+export type AiConfigStatus = {
+  configured: boolean;
+  model: string;
+  source: "db" | "env" | "none";
+  maskedKey: string | null;
+};
+
+export type DiscoveredLeadCandidate = {
+  companyName: string;
+  niche: string;
+  phone: string;
+  city: string;
+  state: string;
+  address: string | null;
+  googleMapsUrl: string | null;
+  websiteUrl: string | null;
+  hasWebsite: boolean;
+  difficulties: string[];
+  notes: string | null;
+};
+
+export type PreviewReferenceItem = {
+  id: string;
+  name: string;
+  niche: string;
+  description: string | null;
+  createdAt: string;
+};
+
+export type LeadPreviewRef = {
+  id: string;
+  slug: string;
+  templateType: "RESTAURANTE" | "CLINICA" | "SERVICOS_LOCAIS" | "GEMINI_AI";
+  accentColor: string;
+  companyName: string;
+  createdAt: string;
+};
+
+export type LeadSaleRef = {
+  id: string;
+  amount: number;
+  status: "PENDENTE" | "APROVADO" | "REJEITADO";
+  paymentMethod: "PIX" | "CARTAO" | "BOLETO" | "DINHEIRO";
+  createdAt: string;
+};
+
+export type LeadItem = {
+  id: string;
+  companyName: string;
+  niche: string;
+  phone: string;
+  city: string;
+  state: string;
+  address: string | null;
+  googleMapsUrl: string | null;
+  difficulties: string;
+  difficultiesList: string[];
+  hasWebsite: boolean;
+  websiteUrl: string | null;
+  status:
+    | "DISPONIVEL"
+    | "EM_ATENDIMENTO"
+    | "CONTATADO"
+    | "NEGOCIACAO"
+    | "FECHADO"
+    | "PERDIDO";
+  assignedToId: string | null;
+  assignedTo: { id: string; name: string; role: string } | null;
+  assignedAt: string | null;
+  contactedAt: string | null;
+  notes: string | null;
+  createdAt: string;
+  previews?: LeadPreviewRef[];
+  sales?: LeadSaleRef[];
+};
+
+export type WorkspaceKpis = {
+  freeLeadsCount: number;
+  myActiveCount: number;
+  contactedTodayCount: number;
+  dailyGoal: number;
+  monthRevenueApproved: number;
+  monthRevenuePending: number;
+};
+
+export type ScriptItem = {
+  id: string;
+  title: string;
+  category: "PRIMEIRA_MENSAGEM" | "SEM_SITE" | "SITE_ANTIGO" | "VALORES" | "FOLLOW_UP" | "GERAL";
+  content: string;
+  priceInfo: string | null;
+  createdAt: string;
+};
+
+export type SaleItem = {
+  id: string;
+  leadId: string;
+  sellerId: string;
+  amount: number;
+  paymentMethod: "PIX" | "CARTAO" | "BOLETO" | "DINHEIRO";
+  receiptUrl: string;
+  receiptOriginalName: string | null;
+  receiptMimeType: string | null;
+  status: "PENDENTE" | "APROVADO" | "REJEITADO";
+  notes: string | null;
+  reviewedAt: string | null;
+  createdAt: string;
+  lead: {
+    id: string;
+    companyName: string;
+    city: string;
+    state: string;
+    niche: string;
+    phone: string;
+  };
+  seller: {
+    id: string;
+    name: string;
+    role: string;
+  };
+  reviewedBy?: {
+    id: string;
+    name: string;
+  } | null;
+};
+
+export type SalesSummary = {
+  monthRevenueApproved: number;
+  monthRevenuePending: number;
+  totalApprovedAllTime: number;
+  approvedCount: number;
+  pendingCount: number;
+  rejectedCount: number;
+  averageTicket: number;
+  conversionRate?: number;
+  sellerRanking?: Array<{
+    sellerId: string;
+    sellerName: string;
+    approvedTotal: number;
+    pendingTotal: number;
+    salesCount: number;
+  }>;
+};
+
+export type SitePreviewItem = {
+  id: string;
+  slug: string;
+  leadId: string | null;
+  referenceId?: string | null;
+  templateType:
+    | "RESTAURANTE"
+    | "CLINICA"
+    | "SERVICOS_LOCAIS"
+    | "DELIVERY"
+    | "AGENDAMENTO"
+    | "CATALOGO_ORCAMENTO"
+    | "INSTITUCIONAL"
+    | "GEMINI_AI";
+  companyName: string;
+  accentColor: string;
+  city: string | null;
+  phone: string | null;
+  tagline: string | null;
+  blueprintJson?: string | null;
+  generatedHtml?: string | null;
+  createdAt: string;
+  lead?: {
+    id: string;
+    companyName: string;
+    city: string;
+    state: string;
+  } | null;
+  createdBy?: {
+    id: string;
+    name: string;
+  } | null;
+};
+
+export type AdminUserItem = {
+  id: string;
+  name: string;
+  role: UserRole;
+  active: boolean;
+  dailyGoal: number;
+  createdAt: string;
+  _count?: {
+    leads: number;
+    sales: number;
+  };
+};
+
+export type AdminRateLimitItem = {
+  id: string;
+  ip: string;
+  failedAttempts: number;
+  windowStart: string;
+  lockedUntil: string | null;
+  strikeCount: number;
+  updatedAt: string;
+  isBlocked: boolean;
+  remainingSeconds: number;
+};
+
+export type AdminLoginAttemptItem = {
+  id: string;
+  ip: string;
+  success: boolean;
+  userId: string | null;
+  userAgent: string | null;
+  createdAt: string;
+  user: { id: string; name: string; role: string } | null;
+};
+
+export type NavSection =
+  | "regional"
+  | "mine"
+  | "free"
+  | "ai"
+  | "scripts"
+  | "billing"
+  | "previews"
+  | "admin";

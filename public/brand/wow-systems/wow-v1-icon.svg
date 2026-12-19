@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64" fill="none" role="img" aria-label="WOW Systems Icon — Axis Monogram">
+  <!-- Left architectural wing of W -->
+  <path d="M5.5 16H13.3L21.2 40.6L26.2 26.8H30.2L22.6 48H15.8L5.5 16Z" fill="#FFFFFF"/>
+  <!-- Right mirrored architectural wing of W -->
+  <path d="M58.5 16H50.7L42.8 40.6L37.8 26.8H33.8L41.4 48H48.2L58.5 16Z" fill="#FFFFFF"/>
+  <!-- Precision crimson central apex completing the W -->
+  <path d="M32 15.5L36.8 24.2H27.2L32 15.5Z" fill="#E11D48"/>
+</svg>

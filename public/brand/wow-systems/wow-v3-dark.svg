@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 290 64" width="290" height="64" fill="none" role="img" aria-label="WOW Systems — Monolith (Dark)">
+  <!-- Monolith W Monogram -->
+  <g transform="translate(0, 0)">
+    <path d="M6 15H14.5L22.5 49H14L6 15Z" fill="#FFFFFF"/>
+    <path d="M24.2 49L32 18L39.8 49H24.2Z" fill="#FFFFFF"/>
+    <path d="M49.5 15H58L50 49H41.5L49.5 15Z" fill="#E11D48"/>
+  </g>
+  <!-- Extended Bold Precision-Cut Typography: WOW + SYSTEMS -->
+  <g transform="translate(74, 19.5)">
+    <path d="M0 0H6.6L11.8 18.6L16.5 3.5H20.8L25.5 18.6L30.7 0H37.3L29.2 24.5H22.6L18.65 11.4L14.7 24.5H8.1L0 0Z" fill="#FFFFFF"/>
+    <path fill-rule="evenodd" clip-rule="evenodd" d="M51.5 0H64.5C71 0 75 3.8 75 10.2V14.3C75 20.7 71 24.5 64.5 24.5H51.5C45 24.5 41 20.7 41 14.3V10.2C41 3.8 45 0 51.5 0ZM52.4 5.2C48.8 5.2 47 7 47 10.5V14C47 17.5 48.8 19.3 52.4 19.3H63.6C67.2 19.3 69 17.5 69 14V10.5C69 7 67.2 5.2 63.6 5.2H52.4Z" fill="#FFFFFF"/>
+    <path d="M78.7 0H85.3L90.5 18.6L95.2 3.5H99.5L104.2 18.6L109.4 0H116L107.9 24.5H101.3L97.35 11.4L93.4 24.5H86.8L78.7 0Z" fill="#FFFFFF"/>
+    <text x="128" y="17.5" fill="#A1A1AA" font-family="'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="11.5" font-weight="600" letter-spacing="3.2">SYSTEMS</text>
+    <rect x="128" y="21.8" width="24" height="2.4" fill="#E11D48"/>
+  </g>
+</svg>

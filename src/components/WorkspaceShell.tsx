@@ -1,0 +1,1178 @@
+"use client";
+
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useRouter } from "next/navigation";
+import {
+  Briefcase,
+  Check,
+  ChevronDown,
+  Clock,
+  DollarSign,
+  FileText,
+  Globe2,
+  Inbox,
+  LayoutTemplate,
+  LogOut,
+  MapPin,
+  Menu,
+  Search,
+  Settings,
+  ShieldCheck,
+  SlidersHorizontal,
+  Sparkles,
+  X,
+} from "lucide-react";
+import { BrandLogo } from "@/components/BrandLogo";
+import { ThemeToggle } from "@/components/ThemeToggle";
+import { InstallAppButton } from "@/components/PwaRegister";
+import {
+  BR_STATES_META,
+  DEFAULT_TIMEZONE,
+  getGreetingByTimezone,
+  normalizeText,
+  SKETCH_STUDIO_ENABLED,
+  SUPPORTED_TIMEZONES,
+} from "@/lib/constants";
+import { LeadsWorkspaceView } from "@/components/LeadsWorkspaceView";
+import { LeadDetailDrawer } from "@/components/LeadDetailDrawer";
+import { CloseSaleModal } from "@/components/CloseSaleModal";
+import { ScriptsView } from "@/components/ScriptsView";
+import { BillingView } from "@/components/BillingView";
+import { PreviewGeneratorView } from "@/components/PreviewGeneratorView";
+import { AiCenterView } from "@/components/AiCenterView";
+import { AdminPanelView } from "@/components/AdminPanelView";
+import type {
+  AdminLoginAttemptItem,
+  AdminRateLimitItem,
+  AdminUserItem,
+  AiConfigStatus,
+  CurrentUser,
+  LeadItem,
+  NavSection,
+  PreviewReferenceItem,
+  RateLimitInfo,
+  SaleItem,
+  SalesSummary,
+  ScriptItem,
+  SitePreviewItem,
+  WorkspaceKpis,
+} from "@/types/crm";
+
+type WorkspaceShellProps = {
+  initialUser: CurrentUser;
+  initialRateLimit: RateLimitInfo;
+};
+
+const EMPTY_KPIS: WorkspaceKpis = {
+  freeLeadsCount: 0,
+  myActiveCount: 0,
+  contactedTodayCount: 0,
+  dailyGoal: 25,
+  monthRevenueApproved: 0,
+  monthRevenuePending: 0,
+};
+
+export function WorkspaceShell({ initialUser, initialRateLimit }: WorkspaceShellProps) {
+  const router = useRouter();
+  const [user] = useState<CurrentUser>(initialUser);
+  const [rateLimit] = useState<RateLimitInfo>(initialRateLimit);
+  const [activeNav, setActiveNav] = useState<NavSection>("regional");
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [mobileFiltersOpen, setMobileFiltersOpen] = useState(false);
+  const [adminInitialTab, setAdminInitialTab] = useState<
+    "team" | "leads" | "ai" | "security" | undefined
+  >(undefined);
+  const [sketchTargetLead, setSketchTargetLead] = useState<LeadItem | null>(null);
+  const [timeZone, setTimeZone] = useState<string>(DEFAULT_TIMEZONE);
+  const [clockTick, setClockTick] = useState<number>(0);
+
+  // Filtros regionais e globais (Brasil inteiro: 27 UFs + 5.570 municípios IBGE)
+  const [selectedState, setSelectedState] = useState<string>("TODOS");
+  const [selectedCities, setSelectedCities] = useState<string[]>([]);
+  const [cityDropdownOpen, setCityDropdownOpen] = useState(false);
+  const [citySearch, setCitySearch] = useState("");
+  const [catalogCities, setCatalogCities] = useState<Array<{ city: string; state: string }>>([]);
+  const [catalogTotal, setCatalogTotal] = useState<number>(5570);
+  const [catalogLoading, setCatalogLoading] = useState(false);
+  const stateCitiesCacheRef = useRef<Map<string, Array<{ city: string; state: string }>>>(new Map());
+  const [searchQuery, setSearchQuery] = useState("");
+  const [debouncedQuery, setDebouncedQuery] = useState("");
+
+  // Filtros de leads
+  const [difficultyTab, setDifficultyTab] = useState<
+    "all" | "no_site" | "old_site" | "no_whatsapp"
+  >("all");
+  const [mineFilter, setMineFilter] = useState<
+    "all" | "pending_contact" | "contacted" | "negotiation" | "closed_lost"
+  >("all");
+  const [selectedNiche, setSelectedNiche] = useState("TODOS");
+
+  // Dados da API
+  const [leads, setLeads] = useState<LeadItem[]>([]);
+  const [kpis, setKpis] = useState<WorkspaceKpis>({
+    ...EMPTY_KPIS,
+    dailyGoal: initialUser.dailyGoal,
+  });
+  const [locations, setLocations] = useState<Array<{ state: string; city: string }>>([]);
+  const [niches, setNiches] = useState<string[]>([]);
+  const [leadsLoading, setLeadsLoading] = useState(true);
+
+  const [scripts, setScripts] = useState<ScriptItem[]>([]);
+  const [sales, setSales] = useState<SaleItem[]>([]);
+  const [salesSummary, setSalesSummary] = useState<SalesSummary | null>(null);
+  const [salesLoading, setSalesLoading] = useState(false);
+  const [previews, setPreviews] = useState<SitePreviewItem[]>([]);
+  const [references, setReferences] = useState<PreviewReferenceItem[]>([]);
+  const [aiStatus, setAiStatus] = useState<AiConfigStatus | null>(null);
+
+  // Dados Admin
+  const [adminUsers, setAdminUsers] = useState<AdminUserItem[]>([]);
+  const [adminRateLimits, setAdminRateLimits] = useState<AdminRateLimitItem[]>([]);
+  const [adminAttempts, setAdminAttempts] = useState<AdminLoginAttemptItem[]>([]);
+
+  // Gaveta + Modal + Toast
+  const [selectedLeadId, setSelectedLeadId] = useState<string | null>(null);
+  const [closingSaleLead, setClosingSaleLead] = useState<LeadItem | null>(null);
+  const [claimingId, setClaimingId] = useState<string | null>(null);
+  const [toast, setToast] = useState<{ msg: string; tone: "success" | "error" } | null>(null);
+
+  const cityPopoverRef = useRef<HTMLDivElement | null>(null);
+  const searchInputRef = useRef<HTMLInputElement | null>(null);
+
+  const notify = useCallback((msg: string, tone: "success" | "error" = "success") => {
+    setToast({ msg, tone });
+    window.setTimeout(() => {
+      setToast((curr) => (curr?.msg === msg ? null : curr));
+    }, 3600);
+  }, []);
+
+  useEffect(() => {
+    try {
+      const savedTz = window.localStorage.getItem("wow_timezone");
+      if (savedTz && SUPPORTED_TIMEZONES.some((t) => t.value === savedTz)) {
+        setTimeZone(savedTz);
+      }
+    } catch {
+      // ignora em contextos restritos
+    }
+    const timer = window.setInterval(() => setClockTick((t) => t + 1), 30_000);
+    return () => window.clearInterval(timer);
+  }, []);
+
+  const currentTimeInfo = useMemo(() => {
+    void clockTick;
+    return getGreetingByTimezone(timeZone);
+  }, [clockTick, timeZone]);
+
+  const handleChangeTimeZone = (nextTz: string) => {
+    setTimeZone(nextTz);
+    try {
+      window.localStorage.setItem("wow_timezone", nextTz);
+    } catch {
+      // ignora
+    }
+  };
+
+  useEffect(() => {
+    const t = window.setTimeout(() => setDebouncedQuery(searchQuery.trim()), 240);
+    return () => window.clearTimeout(t);
+  }, [searchQuery]);
+
+  useEffect(() => {
+    const onDocClick = (e: MouseEvent) => {
+      if (cityPopoverRef.current && !cityPopoverRef.current.contains(e.target as Node)) {
+        setCityDropdownOpen(false);
+      }
+    };
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        setCityDropdownOpen(false);
+        setClosingSaleLead(null);
+        setSelectedLeadId(null);
+        setMobileMenuOpen(false);
+      } else if (
+        e.key === "/" &&
+        document.activeElement?.tagName !== "INPUT" &&
+        document.activeElement?.tagName !== "TEXTAREA" &&
+        document.activeElement?.tagName !== "SELECT"
+      ) {
+        e.preventDefault();
+        searchInputRef.current?.focus();
+      }
+    };
+    document.addEventListener("mousedown", onDocClick);
+    document.addEventListener("keydown", onKeyDown);
+    return () => {
+      document.removeEventListener("mousedown", onDocClick);
+      document.removeEventListener("keydown", onKeyDown);
+    };
+  }, []);
+
+  const hasLoadedLeadsOnceRef = useRef(false);
+
+  const fetchLeads = useCallback(async () => {
+    if (!hasLoadedLeadsOnceRef.current) {
+      setLeadsLoading(true);
+    }
+    try {
+      const scope =
+        activeNav === "mine"
+          ? "mine"
+          : activeNav === "free"
+            ? "free"
+            : activeNav === "regional"
+              ? "regional"
+              : "all";
+
+      const params = new URLSearchParams();
+      params.set("scope", scope);
+      if (selectedState !== "TODOS") params.set("state", selectedState);
+      if (selectedCities.length > 0) params.set("cities", selectedCities.join(","));
+      if (selectedNiche !== "TODOS") params.set("niche", selectedNiche);
+      if (difficultyTab !== "all" && (activeNav === "regional" || activeNav === "free")) {
+        params.set("difficulty", difficultyTab);
+      }
+      if (debouncedQuery) params.set("q", debouncedQuery);
+
+      const res = await fetch(`/api/leads?${params.toString()}`, { cache: "no-store" });
+      if (res.status === 401) {
+        router.replace("/login");
+        return;
+      }
+      if (!res.ok) return;
+
+      const data = (await res.json()) as {
+        leads: LeadItem[];
+        kpis: WorkspaceKpis;
+        facets: {
+          locations: Array<{ state: string; city: string }>;
+          niches: string[];
+        };
+      };
+
+      hasLoadedLeadsOnceRef.current = true;
+      setLeads(data.leads);
+      setKpis(data.kpis);
+      setLocations(data.facets.locations);
+      setNiches(data.facets.niches);
+    } finally {
+      setLeadsLoading(false);
+    }
+  }, [
+    activeNav,
+    debouncedQuery,
+    difficultyTab,
+    router,
+    selectedCities,
+    selectedNiche,
+    selectedState,
+  ]);
+
+  const fetchScripts = useCallback(async () => {
+    const res = await fetch("/api/scripts", { cache: "no-store" });
+    if (!res.ok) return;
+    const data = (await res.json()) as { scripts: ScriptItem[] };
+    setScripts(data.scripts);
+  }, []);
+
+  const fetchSales = useCallback(async () => {
+    setSalesLoading(true);
+    try {
+      const res = await fetch("/api/sales", { cache: "no-store" });
+      if (!res.ok) return;
+      const data = (await res.json()) as { sales: SaleItem[]; summary: SalesSummary };
+      setSales(data.sales);
+      setSalesSummary(data.summary);
+    } finally {
+      setSalesLoading(false);
+    }
+  }, []);
+
+  const fetchPreviewsAndRefs = useCallback(async () => {
+    if (!SKETCH_STUDIO_ENABLED) return;
+    const [pRes, rRes] = await Promise.all([
+      fetch("/api/previews", { cache: "no-store" }),
+      fetch("/api/preview-references", { cache: "no-store" }),
+    ]);
+    if (pRes.ok) {
+      const data = (await pRes.json()) as { previews: SitePreviewItem[] };
+      setPreviews(data.previews);
+    }
+    if (rRes.ok) {
+      const data = (await rRes.json()) as { references: PreviewReferenceItem[] };
+      setReferences(data.references);
+    }
+  }, []);
+
+  const fetchAiStatus = useCallback(async () => {
+    const res = await fetch("/api/ai/status", { cache: "no-store" });
+    if (!res.ok) return;
+    const data = (await res.json()) as AiConfigStatus;
+    setAiStatus(data);
+  }, []);
+
+  const fetchAdminData = useCallback(async () => {
+    if (user.role !== "ADMIN") return;
+    const [usersRes, rlRes] = await Promise.all([
+      fetch("/api/admin/users", { cache: "no-store" }),
+      fetch("/api/admin/rate-limits", { cache: "no-store" }),
+    ]);
+    if (usersRes.ok) {
+      const uData = (await usersRes.json()) as { users: AdminUserItem[] };
+      setAdminUsers(uData.users);
+    }
+    if (rlRes.ok) {
+      const rData = (await rlRes.json()) as {
+        rateLimits: AdminRateLimitItem[];
+        recentAttempts: AdminLoginAttemptItem[];
+      };
+      setAdminRateLimits(rData.rateLimits);
+      setAdminAttempts(rData.recentAttempts);
+    }
+  }, [user.role]);
+
+  const refreshAll = useCallback(async () => {
+    await Promise.all([
+      fetchLeads(),
+      fetchScripts(),
+      fetchSales(),
+      fetchPreviewsAndRefs(),
+      fetchAiStatus(),
+      fetchAdminData(),
+    ]);
+  }, [
+    fetchAdminData,
+    fetchAiStatus,
+    fetchLeads,
+    fetchPreviewsAndRefs,
+    fetchSales,
+    fetchScripts,
+  ]);
+
+  // Carga inicial leve em paralelo (scripts + status IA; abas pesadas sob demanda)
+  useEffect(() => {
+    void Promise.all([fetchScripts(), fetchAiStatus()]);
+  }, [fetchAiStatus, fetchScripts]);
+
+  useEffect(() => {
+    if (
+      activeNav === "regional" ||
+      activeNav === "free" ||
+      activeNav === "mine" ||
+      !hasLoadedLeadsOnceRef.current
+    ) {
+      void fetchLeads();
+    }
+  }, [activeNav, fetchLeads]);
+
+  useEffect(() => {
+    if (
+      (activeNav === "admin" || selectedLeadId) &&
+      user.role === "ADMIN" &&
+      adminUsers.length === 0
+    ) {
+      void fetchAdminData();
+    }
+  }, [activeNav, adminUsers.length, fetchAdminData, selectedLeadId, user.role]);
+
+  useEffect(() => {
+    if (activeNav === "billing" && sales.length === 0 && !salesSummary) {
+      void fetchSales();
+    } else if (activeNav === "previews") {
+      void fetchPreviewsAndRefs();
+    }
+  }, [activeNav, fetchPreviewsAndRefs, fetchSales, sales.length, salesSummary]);
+
+  const selectedLead = useMemo(
+    () => leads.find((l) => l.id === selectedLeadId) ?? null,
+    [leads, selectedLeadId]
+  );
+
+  const dbCitySet = useMemo(() => {
+    const set = new Set<string>();
+    for (const loc of locations) {
+      set.add(`${normalizeText(loc.city)}|${loc.state.toUpperCase()}`);
+    }
+    return set;
+  }, [locations]);
+
+  const dbStatesSet = useMemo(
+    () => new Set(locations.map((l) => l.state.toUpperCase())),
+    [locations]
+  );
+
+  // Carrega todos os municípios do IBGE para o estado selecionado (ou busca nacional nos 5.570 municípios)
+  useEffect(() => {
+    let cancelled = false;
+    const trimmedQ = citySearch.trim();
+
+    if (selectedState !== "TODOS") {
+      const cached = stateCitiesCacheRef.current.get(selectedState);
+      if (cached) {
+        setCatalogCities(cached);
+        setCatalogTotal(cached.length);
+        setCatalogLoading(false);
+        return;
+      }
+
+      setCatalogLoading(true);
+      fetch(`/api/locations/cities?state=${encodeURIComponent(selectedState)}`)
+        .then((res) => (res.ok ? res.json() : null))
+        .then((data: { items?: Array<{ city: string; state: string }>; total?: number } | null) => {
+          if (cancelled || !data?.items) return;
+          stateCitiesCacheRef.current.set(selectedState, data.items);
+          setCatalogCities(data.items);
+          setCatalogTotal(data.total ?? data.items.length);
+        })
+        .catch(() => {})
+        .finally(() => {
+          if (!cancelled) setCatalogLoading(false);
+        });
+
+      return () => {
+        cancelled = true;
+      };
+    }
+
+    // Brasil inteiro (TODOS): busca nos 5.570 municípios quando digitar >= 2 letras, ou capitais + cidades do CRM
+    const timer = setTimeout(() => {
+      setCatalogLoading(true);
+      const qs = new URLSearchParams({ state: "TODOS" });
+      if (trimmedQ.length >= 2) {
+        qs.set("q", trimmedQ);
+      }
+      fetch(`/api/locations/cities?${qs.toString()}`)
+        .then((res) => (res.ok ? res.json() : null))
+        .then((data: { items?: Array<{ city: string; state: string }>; total?: number } | null) => {
+          if (cancelled || !data?.items) return;
+          setCatalogCities(data.items);
+          setCatalogTotal(data.total ?? 5570);
+        })
+        .catch(() => {})
+        .finally(() => {
+          if (!cancelled) setCatalogLoading(false);
+        });
+    }, trimmedQ.length >= 2 ? 220 : 0);
+
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+  }, [selectedState, citySearch]);
+
+  const filteredCityOptions = useMemo(() => {
+    const qNorm = normalizeText(citySearch);
+    const mergedMap = new Map<string, { city: string; state: string; hasLeads: boolean }>();
+
+    // Inclui cidades já cadastradas nos leads para o filtro atual
+    for (const loc of locations) {
+      const uf = loc.state.toUpperCase();
+      if (selectedState !== "TODOS" && uf !== selectedState) continue;
+      const key = `${normalizeText(loc.city)}|${uf}`;
+      if (!mergedMap.has(key)) {
+        mergedMap.set(key, { city: loc.city, state: uf, hasLeads: true });
+      }
+    }
+
+    // Inclui cidades oficiais do IBGE retornadas pela API
+    for (const item of catalogCities) {
+      const uf = item.state.toUpperCase();
+      if (selectedState !== "TODOS" && uf !== selectedState) continue;
+      const key = `${normalizeText(item.city)}|${uf}`;
+      if (!mergedMap.has(key)) {
+        mergedMap.set(key, {
+          city: item.city,
+          state: uf,
+          hasLeads: dbCitySet.has(key),
+        });
+      }
+    }
+
+    let list = Array.from(mergedMap.values());
+    if (qNorm) {
+      list = list.filter(
+        (item) =>
+          normalizeText(item.city).includes(qNorm) ||
+          item.state.toLowerCase() === qNorm
+      );
+    }
+
+    list.sort((a, b) => {
+      const aSelected = selectedCities.includes(a.city) ? 1 : 0;
+      const bSelected = selectedCities.includes(b.city) ? 1 : 0;
+      if (aSelected !== bSelected) return bSelected - aSelected;
+      if (!qNorm && a.hasLeads !== b.hasLeads) return a.hasLeads ? -1 : 1;
+      return a.city.localeCompare(b.city, "pt-BR");
+    });
+
+    return list;
+  }, [catalogCities, citySearch, dbCitySet, locations, selectedCities, selectedState]);
+
+  const toggleCity = (city: string) => {
+    setSelectedCities((prev) =>
+      prev.includes(city) ? prev.filter((c) => c !== city) : [...prev, city]
+    );
+  };
+
+  const handleClaimLead = async (lead: LeadItem) => {
+    setClaimingId(lead.id);
+    try {
+      const res = await fetch(`/api/leads/${lead.id}/claim`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ markContacted: false }),
+      });
+      const data = (await res.json()) as { error?: string };
+      if (!res.ok) {
+        notify(data.error || "Não foi possível assumir o lead.", "error");
+        await fetchLeads();
+        return;
+      }
+      notify(`${lead.companyName} assumido! Disponível em Meus Atendimentos.`);
+      await fetchLeads();
+      setActiveNav("mine");
+      setSelectedLeadId(lead.id);
+    } catch {
+      notify("Erro de conexão ao assumir lead.", "error");
+    } finally {
+      setClaimingId(null);
+    }
+  };
+
+  const handleGoHome = () => {
+    setActiveNav("regional");
+    setSelectedLeadId(null);
+    setMobileMenuOpen(false);
+    setMobileFiltersOpen(false);
+    setCityDropdownOpen(false);
+    if (typeof window !== "undefined") {
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    }
+  };
+
+  const handleLogout = async () => {
+    await fetch("/api/auth/logout", { method: "POST" });
+    router.replace("/login");
+    router.refresh();
+  };
+
+  const navItems: Array<{
+    id: NavSection;
+    label: string;
+    icon: React.ComponentType<{ className?: string }>;
+    badge?: number;
+    adminOnly?: boolean;
+  }> = [
+    { id: "regional", label: "Prospecção Regional", icon: Globe2 },
+    { id: "mine", label: "Meus Atendimentos", icon: Briefcase, badge: kpis.myActiveCount },
+    { id: "free", label: "Fila de Leads Livres", icon: Inbox, badge: kpis.freeLeadsCount },
+    { id: "ai", label: "Central IA (Gemini)", icon: Sparkles },
+    { id: "scripts", label: "Scripts de Vendas", icon: FileText },
+    {
+      id: "billing",
+      label: user.role === "ADMIN" ? "Faturamento & Comprovantes" : "Minhas Vendas",
+      icon: DollarSign,
+    },
+    ...(SKETCH_STUDIO_ENABLED
+      ? [{ id: "previews" as const, label: "Gerador de Esboços", icon: LayoutTemplate }]
+      : []),
+    { id: "admin", label: "Configurações / Equipe", icon: Settings, adminOnly: true },
+  ];
+
+  const visibleNavItems = navItems.filter(
+    (item) => !item.adminOnly || user.role === "ADMIN"
+  );
+
+  const isLeadScreen =
+    activeNav === "regional" || activeNav === "free" || activeNav === "mine";
+
+  return (
+    <div className="flex min-h-dvh bg-canvas text-ink">
+      {/* Backdrop menu mobile */}
+      {mobileMenuOpen && (
+        <div
+          className="fixed inset-0 z-40 bg-black/65 backdrop-blur-xs lg:hidden"
+          onClick={() => setMobileMenuOpen(false)}
+        />
+      )}
+
+      {/* 1. SIDEBAR ESQUERDA (Fixa no Desktop / Menu Lateral no Mobile) */}
+      <aside
+        className={`pt-safe-header fixed inset-y-0 left-0 z-50 flex w-72 max-w-[84vw] flex-col border-r border-subtle bg-surface shadow-2xl transition-transform lg:sticky lg:top-0 lg:z-30 lg:h-dvh lg:w-[248px] lg:translate-x-0 lg:pt-0 lg:shadow-none ${
+          mobileMenuOpen ? "translate-x-0" : "-translate-x-full"
+        }`}
+      >
+        <div className="flex h-16 items-center justify-between border-b border-subtle px-4">
+          <BrandLogo onClick={handleGoHome} />
+          <button
+            type="button"
+            onClick={() => setMobileMenuOpen(false)}
+            aria-label="Fechar menu"
+            className="flex h-9 w-9 items-center justify-center rounded-lg text-ink-secondary lg:hidden"
+          >
+            <X className="h-5 w-5" />
+          </button>
+        </div>
+
+        <nav aria-label="Navegação principal" className="flex-1 space-y-1 overflow-y-auto px-3 py-4">
+          {visibleNavItems.map((item) => {
+            const Icon = item.icon;
+            const isActive = activeNav === item.id;
+            return (
+              <button
+                key={item.id}
+                type="button"
+                onClick={() => {
+                  setActiveNav(item.id);
+                  setMobileMenuOpen(false);
+                }}
+                className={`relative flex h-10 w-full items-center justify-between rounded-xl px-3 text-left text-[13px] transition-colors ${
+                  isActive
+                    ? "border border-crimson/25 bg-crimson/12 font-semibold text-ink"
+                    : "border border-transparent font-medium text-ink-secondary hover:bg-hover hover:text-ink"
+                }`}
+              >
+                {isActive && (
+                  <span
+                    aria-hidden="true"
+                    className="absolute left-0 top-2 bottom-2 w-[3px] rounded-r-full bg-crimson"
+                  />
+                )}
+                <span className="flex items-center gap-2.5 pl-0.5">
+                  <Icon
+                    className={`h-4 w-4 shrink-0 ${
+                      isActive ? "text-crimson" : "text-ink-muted"
+                    }`}
+                  />
+                  <span className="truncate">{item.label}</span>
+                </span>
+                {typeof item.badge === "number" && (
+                  <span
+                    className={`rounded-md px-1.5 py-0.5 font-mono text-[11px] font-semibold tabular-nums ${
+                      item.id === "mine"
+                        ? "bg-crimson text-ink"
+                        : "bg-elevated text-ink-secondary"
+                    }`}
+                  >
+                    {item.badge}
+                  </span>
+                )}
+              </button>
+            );
+          })}
+        </nav>
+
+        {/* Rodapé limpo: Instalar App (mobile) + Fuso Horário compacto + Sessão & Sair */}
+        <div className="space-y-3 border-t border-subtle p-3.5">
+          <InstallAppButton />
+
+          <div className="space-y-2 rounded-xl border border-subtle bg-elevated/55 p-2.5">
+            <div className="flex items-center justify-between gap-2 text-[11px]">
+              <span className="inline-flex items-center gap-1.5 font-medium text-ink-secondary">
+                <Clock className="h-3.5 w-3.5 text-crimson" />
+                Fuso horário
+              </span>
+              <span className="font-mono text-xs font-semibold text-ink tabular-nums">
+                {currentTimeInfo.formattedTime}
+              </span>
+            </div>
+            <select
+              aria-label="Selecionar fuso horário"
+              value={timeZone}
+              onChange={(e) => handleChangeTimeZone(e.target.value)}
+              className="h-8 w-full rounded-lg border border-subtle bg-surface px-2 text-xs text-ink focus:border-crimson"
+            >
+              {SUPPORTED_TIMEZONES.map((tz) => (
+                <option key={tz.value} value={tz.value}>
+                  {tz.label}
+                </option>
+              ))}
+            </select>
+            <div className="truncate text-[11px] text-ink-muted">
+              1ª msg: <span className="font-medium text-ink-secondary">{currentTimeInfo.firstMessage}</span>
+            </div>
+          </div>
+
+          <div className="flex items-center justify-between gap-2 px-1">
+            <div className="flex min-w-0 items-center gap-2.5">
+              <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-crimson/15 font-display text-xs font-bold text-crimson">
+                {user.name.slice(0, 1).toUpperCase()}
+              </span>
+              <div className="min-w-0 leading-tight">
+                <div className="truncate text-xs font-semibold text-ink">{user.name}</div>
+                <div className="flex items-center gap-1.5 text-[11px] text-ink-muted">
+                  <ShieldCheck className="h-3 w-3 text-emerald-brand" />
+                  <span className="font-mono tabular-nums">{rateLimit.remainingAttempts}/10</span>
+                </div>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() => void handleLogout()}
+              title="Sair da sessão"
+              aria-label="Sair da sessão"
+              className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-subtle bg-canvas text-ink-secondary transition-colors hover:border-danger-brand/40 hover:bg-danger-brand/10 hover:text-danger-brand"
+            >
+              <LogOut className="h-3.5 w-3.5" />
+            </button>
+          </div>
+        </div>
+      </aside>
+
+      {/* COLUNA CENTRAL + TOPBAR */}
+      <div className="wow-stage-bg flex min-w-0 flex-1 flex-col">
+        {/* 2. TOPBAR EXECUTIVA TRANSLÚCIDA (com safe-area adaptativa para iPhone / Android) */}
+        <header className="pt-safe-header sticky top-0 z-20 border-b border-subtle bg-surface/90 backdrop-blur-xl">
+          <div className="mx-auto flex h-14 max-w-7xl items-center justify-between gap-2 px-3 sm:h-16 sm:px-5 lg:px-6">
+            {/* Esquerda: Menu Mobile + Logo compacto / Filtros Desktop */}
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => setMobileMenuOpen(true)}
+                aria-label="Abrir menu"
+                className="flex h-10 w-10 items-center justify-center rounded-xl border border-subtle bg-canvas text-ink-secondary lg:hidden"
+              >
+                <Menu className="h-4 w-4" />
+              </button>
+
+              <div className="lg:hidden">
+                <BrandLogo compact onClick={handleGoHome} />
+              </div>
+
+              {/* Filtros regionais visíveis direto no Desktop (Brasil inteiro: 27 estados + 5.570 cidades) */}
+              <div className="hidden items-center gap-2 lg:flex">
+                <div className="flex h-9 items-center gap-1.5 rounded-xl border border-subtle bg-canvas px-3 transition-colors hover:border-strong">
+                  <MapPin className="h-3.5 w-3.5 shrink-0 text-crimson" />
+                  <select
+                    aria-label="Filtrar por estado"
+                    value={selectedState}
+                    onChange={(e) => {
+                      setSelectedState(e.target.value);
+                      setSelectedCities([]);
+                      setCitySearch("");
+                    }}
+                    className="h-full max-w-[180px] bg-transparent text-xs font-medium text-ink focus:outline-none"
+                  >
+                    <option value="TODOS" className="bg-surface">
+                      Brasil inteiro (27 UFs)
+                    </option>
+                    {BR_STATES_META.map((st) => (
+                      <option key={st.uf} value={st.uf} className="bg-surface">
+                        {st.uf} ({st.name})
+                        {dbStatesSet.has(st.uf) ? " *" : ""}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div className="relative" ref={cityPopoverRef}>
+                  <button
+                    type="button"
+                    onClick={() => setCityDropdownOpen((o) => !o)}
+                    className="inline-flex h-9 items-center gap-2 rounded-xl border border-subtle bg-canvas px-3 text-xs font-medium text-ink transition-colors hover:border-strong"
+                  >
+                    <span className="max-w-[160px] truncate">
+                      {selectedCities.length === 0
+                        ? selectedState === "TODOS"
+                          ? "Escolher cidades"
+                          : `Cidades de ${selectedState}`
+                        : selectedCities.length === 1
+                          ? selectedCities[0]
+                          : `${selectedCities.length} cidades`}
+                    </span>
+                    <ChevronDown className="h-3.5 w-3.5 shrink-0 text-ink-muted" />
+                  </button>
+
+                  {cityDropdownOpen && (
+                    <div className="wow-card absolute left-0 top-11 z-30 w-80 rounded-xl border border-subtle bg-surface p-2.5">
+                      <div className="mb-2 flex items-center justify-between px-1 text-[11px] text-ink-muted">
+                        <span>
+                          {selectedState === "TODOS"
+                            ? "Qualquer cidade do Brasil (IBGE)"
+                            : `${catalogTotal} cidades em ${selectedState}`}
+                        </span>
+                        {selectedCities.length > 0 && (
+                          <button
+                            type="button"
+                            onClick={() => setSelectedCities([])}
+                            className="font-medium text-crimson hover:underline"
+                          >
+                            Limpar ({selectedCities.length})
+                          </button>
+                        )}
+                      </div>
+
+                      {/* Busca rápida entre os 5.570 municípios */}
+                      <div className="relative mb-2">
+                        <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-ink-muted" />
+                        <input
+                          type="text"
+                          value={citySearch}
+                          onChange={(e) => setCitySearch(e.target.value)}
+                          placeholder={
+                            selectedState === "TODOS"
+                              ? "Digite qualquer cidade do Brasil…"
+                              : `Filtrar cidades de ${selectedState}…`
+                          }
+                          aria-label="Buscar cidade"
+                          className="h-8 w-full rounded-lg border border-subtle bg-canvas pl-8 pr-7 text-xs text-ink placeholder:text-ink-muted focus:border-crimson"
+                        />
+                        {citySearch && (
+                          <button
+                            type="button"
+                            onClick={() => setCitySearch("")}
+                            aria-label="Limpar busca de cidade"
+                            className="absolute right-2 top-1/2 -translate-y-1/2 text-ink-muted hover:text-ink"
+                          >
+                            <X className="h-3 w-3" />
+                          </button>
+                        )}
+                      </div>
+
+                      {/* Chips das cidades selecionadas */}
+                      {selectedCities.length > 0 && (
+                        <div className="mb-2 flex flex-wrap gap-1 border-b border-subtle pb-2">
+                          {selectedCities.map((c) => (
+                            <button
+                              key={c}
+                              type="button"
+                              onClick={() => toggleCity(c)}
+                              className="inline-flex items-center gap-1 rounded-md border border-crimson/40 bg-crimson/15 px-2 py-0.5 text-[11px] font-medium text-ink"
+                            >
+                              <span>{c}</span>
+                              <X className="h-2.5 w-2.5 text-crimson" />
+                            </button>
+                          ))}
+                        </div>
+                      )}
+
+                      <div className="max-h-60 space-y-0.5 overflow-y-auto pr-0.5">
+                        {catalogLoading && filteredCityOptions.length === 0 ? (
+                          <div className="px-2 py-4 text-center text-xs text-ink-muted">
+                            Carregando cidades do IBGE…
+                          </div>
+                        ) : filteredCityOptions.length === 0 ? (
+                          <div className="px-2 py-4 text-center text-xs text-ink-muted">
+                            Nenhuma cidade encontrada para &ldquo;{citySearch}&rdquo;.
+                          </div>
+                        ) : (
+                          filteredCityOptions.slice(0, 100).map((item) => {
+                            const checked = selectedCities.includes(item.city);
+                            return (
+                              <button
+                                key={`${item.city}-${item.state}`}
+                                type="button"
+                                onClick={() => toggleCity(item.city)}
+                                className={`flex w-full items-center justify-between gap-2 rounded-lg px-2.5 py-2 text-left text-xs transition-colors ${
+                                  checked
+                                    ? "bg-crimson/15 text-ink"
+                                    : "text-ink-secondary hover:bg-hover hover:text-ink"
+                                }`}
+                              >
+                                <span className="truncate">
+                                  {item.city}
+                                  {selectedState === "TODOS" && (
+                                    <span className="ml-1 text-[10px] text-ink-muted">
+                                      /{item.state}
+                                    </span>
+                                  )}
+                                </span>
+                                <span className="flex shrink-0 items-center gap-1.5">
+                                  {item.hasLeads && (
+                                    <span className="rounded bg-emerald-brand/15 px-1.5 py-0.5 text-[10px] font-medium text-emerald-brand">
+                                      Na base
+                                    </span>
+                                  )}
+                                  {checked && <Check className="h-3.5 w-3.5 text-crimson" />}
+                                </span>
+                              </button>
+                            );
+                          })
+                        )}
+                      </div>
+
+                      {filteredCityOptions.length > 100 && (
+                        <p className="mt-1.5 border-t border-subtle pt-1.5 text-center text-[10px] text-ink-muted">
+                          Mostrando 100 de {filteredCityOptions.length}. Digite para refinar.
+                        </p>
+                      )}
+                    </div>
+                  )}
+                </div>
+              </div>
+            </div>
+
+            {/* Direita: Busca Global + Botão Filtros Mobile + Perfil */}
+            <div className="flex flex-1 items-center justify-end gap-2">
+              <div className="relative w-full max-w-xs sm:max-w-sm">
+                <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-ink-muted" />
+                <input
+                  ref={searchInputRef}
+                  type="search"
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  placeholder="Buscar empresa, nicho ou telefone… (/)"
+                  aria-label="Busca global de leads"
+                  className="h-10 w-full rounded-lg border border-subtle bg-canvas pl-9 pr-3 text-base text-ink placeholder:text-ink-muted focus:border-crimson sm:h-9 sm:text-xs"
+                />
+              </div>
+
+              {isLeadScreen && (
+                <button
+                  type="button"
+                  onClick={() => setMobileFiltersOpen((v) => !v)}
+                  aria-label="Filtros regionais"
+                  className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border lg:hidden ${
+                    selectedState !== "TODOS" || selectedCities.length > 0
+                      ? "border-crimson bg-crimson/15 text-crimson"
+                      : "border-subtle bg-canvas text-ink-secondary"
+                  }`}
+                >
+                  <SlidersHorizontal className="h-4 w-4" />
+                </button>
+              )}
+
+              <ThemeToggle variant="icon" />
+
+              <div className="hidden items-center gap-2 rounded-lg border border-subtle bg-canvas px-3 py-1.5 sm:flex">
+                <span className="flex h-6 w-6 items-center justify-center rounded-full bg-crimson/20 text-[11px] font-bold text-crimson">
+                  {user.name.slice(0, 1).toUpperCase()}
+                </span>
+                <div className="leading-tight">
+                  <div className="text-xs font-semibold text-ink">{user.name}</div>
+                  <div className="text-[10px] text-ink-muted">{user.role}</div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          {/* Barra expansível de filtros regionais no Mobile (Brasil inteiro) */}
+          {mobileFiltersOpen && isLeadScreen && (
+            <div className="space-y-3 border-t border-subtle bg-canvas px-3 py-3 lg:hidden">
+              <div className="flex items-center gap-2">
+                <select
+                  aria-label="Estado"
+                  value={selectedState}
+                  onChange={(e) => {
+                    setSelectedState(e.target.value);
+                    setSelectedCities([]);
+                    setCitySearch("");
+                  }}
+                  className="h-10 flex-1 rounded-lg border border-subtle bg-surface px-3 text-base text-ink"
+                >
+                  <option value="TODOS">Brasil inteiro (27 estados)</option>
+                  {BR_STATES_META.map((st) => (
+                    <option key={st.uf} value={st.uf}>
+                      {st.uf} ({st.name})
+                      {dbStatesSet.has(st.uf) ? " *" : ""}
+                    </option>
+                  ))}
+                </select>
+                {(selectedState !== "TODOS" || selectedCities.length > 0) && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSelectedState("TODOS");
+                      setSelectedCities([]);
+                      setCitySearch("");
+                    }}
+                    className="h-10 rounded-lg border border-subtle bg-surface px-3 text-xs text-crimson"
+                  >
+                    Limpar
+                  </button>
+                )}
+              </div>
+
+              <div className="relative">
+                <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-ink-muted" />
+                <input
+                  type="text"
+                  value={citySearch}
+                  onChange={(e) => setCitySearch(e.target.value)}
+                  placeholder={
+                    selectedState === "TODOS"
+                      ? "Digite qualquer cidade do Brasil…"
+                      : `Buscar entre as cidades de ${selectedState}…`
+                  }
+                  aria-label="Buscar cidade no mobile"
+                  className="h-10 w-full rounded-lg border border-subtle bg-surface pl-9 pr-3 text-base text-ink placeholder:text-ink-muted focus:border-crimson"
+                />
+              </div>
+
+              <div className="flex max-h-36 flex-wrap gap-1.5 overflow-y-auto">
+                {catalogLoading && filteredCityOptions.length === 0 ? (
+                  <span className="text-xs text-ink-muted">Carregando cidades do IBGE…</span>
+                ) : (
+                  filteredCityOptions.slice(0, 40).map((item) => {
+                    const active = selectedCities.includes(item.city);
+                    return (
+                      <button
+                        key={`${item.city}-${item.state}`}
+                        type="button"
+                        onClick={() => toggleCity(item.city)}
+                        className={`h-8 rounded-lg border px-2.5 text-xs ${
+                          active
+                            ? "border-crimson bg-crimson/15 text-ink"
+                            : "border-subtle bg-surface text-ink-secondary"
+                        }`}
+                      >
+                        {item.city}
+                        {selectedState === "TODOS" ? `/${item.state}` : ""}
+                      </button>
+                    );
+                  })
+                )}
+              </div>
+            </div>
+          )}
+        </header>
+
+        {/* 3. ÁREA CENTRAL */}
+        <main className="mx-auto w-full max-w-7xl flex-1 px-3 py-4 pb-8 sm:px-5 sm:py-6 lg:px-6">
+          {isLeadScreen && (
+            <LeadsWorkspaceView
+              mode={activeNav as "regional" | "free" | "mine"}
+              user={user}
+              leads={leads}
+              kpis={kpis}
+              loading={leadsLoading}
+              difficultyTab={difficultyTab}
+              onChangeDifficultyTab={setDifficultyTab}
+              mineFilter={mineFilter}
+              onChangeMineFilter={setMineFilter}
+              niches={niches}
+              selectedNiche={selectedNiche}
+              onChangeNiche={setSelectedNiche}
+              selectedState={selectedState}
+              selectedCities={selectedCities}
+              selectedLeadId={selectedLeadId}
+              claimingId={claimingId}
+              onSelectLead={(lead) => setSelectedLeadId(lead.id)}
+              onClaimLead={handleClaimLead}
+              onOpenCloseSale={(lead) => setClosingSaleLead(lead)}
+              onOpenAiProspecting={() => setActiveNav("ai")}
+            />
+          )}
+
+          {activeNav === "ai" && (
+            <AiCenterView
+              user={user}
+              aiStatus={aiStatus}
+              leads={leads}
+              initialState={
+                selectedState !== "TODOS"
+                  ? selectedState
+                  : (catalogCities.find((c) => c.city === selectedCities[0])?.state ??
+                    locations.find((l) => l.city === selectedCities[0])?.state)
+              }
+              initialCities={selectedCities}
+              onRefreshLeads={fetchLeads}
+              onGoToAdminAi={() => {
+                setAdminInitialTab("ai");
+                setActiveNav("admin");
+              }}
+              onNotify={notify}
+            />
+          )}
+
+          {activeNav === "scripts" && (
+            <ScriptsView
+              user={user}
+              scripts={scripts}
+              onRefresh={fetchScripts}
+              onNotify={notify}
+            />
+          )}
+
+          {activeNav === "billing" && (
+            <BillingView
+              user={user}
+              sales={sales}
+              summary={salesSummary}
+              loading={salesLoading}
+              onRefresh={refreshAll}
+              onNotify={notify}
+            />
+          )}
+
+          {SKETCH_STUDIO_ENABLED && activeNav === "previews" && (
+            <PreviewGeneratorView
+              user={user}
+              aiStatus={aiStatus}
+              leads={leads}
+              previews={previews}
+              references={references}
+              initialLead={sketchTargetLead}
+              onRefresh={fetchPreviewsAndRefs}
+              onNotify={notify}
+            />
+          )}
+
+          {activeNav === "admin" && user.role === "ADMIN" && (
+            <AdminPanelView
+              currentUserId={user.id}
+              users={adminUsers}
+              rateLimits={adminRateLimits}
+              recentAttempts={adminAttempts}
+              aiStatus={aiStatus}
+              initialSubTab={adminInitialTab}
+              onRefreshAll={refreshAll}
+              onNotify={notify}
+            />
+          )}
+        </main>
+      </div>
+
+      {/* GAVETA LATERAL DIREITA */}
+      {selectedLead && (
+        <>
+          <div
+            className="fixed inset-0 z-40 bg-black/60"
+            onClick={() => setSelectedLeadId(null)}
+          />
+          <LeadDetailDrawer
+            lead={selectedLead}
+            user={user}
+            timeZone={timeZone}
+            scripts={scripts}
+            sellers={adminUsers}
+            onClose={() => setSelectedLeadId(null)}
+            onRefresh={refreshAll}
+            onOpenCloseSale={(lead) => setClosingSaleLead(lead)}
+            onOpenSketchStudio={(lead) => {
+              setSketchTargetLead(lead);
+              setSelectedLeadId(null);
+              setActiveNav("previews");
+            }}
+            onNotify={notify}
+          />
+        </>
+      )}
+
+      {/* MODAL OBRIGATÓRIO DE FECHAMENTO */}
+      <CloseSaleModal
+        lead={closingSaleLead}
+        onClose={() => setClosingSaleLead(null)}
+        onSuccess={() => {
+          notify("Venda registrada com comprovante! Aguardando aprovação.");
+          void refreshAll();
+        }}
+      />
+
+      {/* TOAST */}
+      {toast && (
+        <div
+          role="status"
+          aria-live="polite"
+          className={`wow-panel fixed bottom-5 left-4 right-4 z-50 flex items-center gap-2.5 rounded-xl border px-4 py-3 text-xs font-medium sm:left-auto sm:right-5 ${
+            toast.tone === "error"
+              ? "border-danger-brand/45 bg-surface text-danger-brand"
+              : "border-emerald-brand/45 bg-surface text-emerald-brand"
+          }`}
+        >
+          <span>{toast.msg}</span>
+        </div>
+      )}
+    </div>
+  );
+}

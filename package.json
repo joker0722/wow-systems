@@ -1,0 +1,44 @@
+{
+  "name": "wow-systems",
+  "version": "1.0.0",
+  "private": true,
+  "license": "UNLICENSED",
+  "author": "Pedro Henrique (@joker0722) <https://github.com/joker0722>",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/joker0722/wow-systems.git"
+  },
+  "scripts": {
+    "dev": "next dev",
+    "build": "next build",
+    "vercel-build": "prisma generate && prisma db push --skip-generate && npm run db:seed && next build",
+    "build:discloud": "prisma generate && next build",
+    "start": "next start",
+    "start:discloud": "node scripts/discloud-boot.mjs",
+    "lint": "next lint",
+    "typecheck": "tsc --noEmit",
+    "db:push": "prisma db push",
+    "db:seed": "tsx prisma/seed.ts",
+    "db:studio": "prisma studio",
+    "test:security": "tsx scripts/security-and-e2e-test.ts"
+  },
+  "dependencies": {
+    "@prisma/client": "^6.6.0",
+    "@tailwindcss/postcss": "^4.1.4",
+    "@types/node": "^22.14.1",
+    "@types/react": "^19.1.2",
+    "@types/react-dom": "^19.1.2",
+    "@vercel/blob": "^3.0.0",
+    "bcryptjs": "^3.0.2",
+    "jose": "^6.0.10",
+    "lucide-react": "^0.511.0",
+    "next": "^15.3.1",
+    "prisma": "^6.6.0",
+    "react": "^19.1.0",
+    "react-dom": "^19.1.0",
+    "tailwindcss": "^4.1.4",
+    "tsx": "^4.19.3",
+    "typescript": "^5.8.3",
+    "zod": "^3.24.3"
+  }
+}

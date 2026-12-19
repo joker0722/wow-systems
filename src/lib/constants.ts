@@ -1,0 +1,242 @@
+export const SKETCH_STUDIO_ENABLED = false;
+
+export const LEAD_STATUSES = [
+  "DISPONIVEL",
+  "EM_ATENDIMENTO",
+  "CONTATADO",
+  "NEGOCIACAO",
+  "FECHADO",
+  "PERDIDO",
+] as const;
+
+export type LeadStatus = (typeof LEAD_STATUSES)[number];
+
+export const LEAD_STATUS_META: Record<
+  LeadStatus,
+  { label: string; tone: "emerald" | "amber" | "crimson" | "neutral" | "danger" }
+> = {
+  DISPONIVEL: { label: "Disponível", tone: "emerald" },
+  EM_ATENDIMENTO: { label: "Em atendimento", tone: "amber" },
+  CONTATADO: { label: "Contatado", tone: "neutral" },
+  NEGOCIACAO: { label: "Negociação", tone: "crimson" },
+  FECHADO: { label: "Fechado", tone: "emerald" },
+  PERDIDO: { label: "Perdido", tone: "danger" },
+};
+
+export const PAYMENT_METHODS = ["PIX", "CARTAO", "BOLETO", "DINHEIRO"] as const;
+export type PaymentMethod = (typeof PAYMENT_METHODS)[number];
+
+export const PAYMENT_METHOD_LABELS: Record<PaymentMethod, string> = {
+  PIX: "Pix",
+  CARTAO: "Cartão",
+  BOLETO: "Boleto",
+  DINHEIRO: "Dinheiro",
+};
+
+export const SALE_STATUSES = ["PENDENTE", "APROVADO", "REJEITADO"] as const;
+export type SaleStatus = (typeof SALE_STATUSES)[number];
+
+export const PREVIEW_TEMPLATES = [
+  "RESTAURANTE",
+  "CLINICA",
+  "SERVICOS_LOCAIS",
+] as const;
+export type PreviewTemplateType = (typeof PREVIEW_TEMPLATES)[number];
+
+export const PREVIEW_TEMPLATE_META: Record<
+  PreviewTemplateType,
+  { label: string; subtitle: string; defaultTagline: string }
+> = {
+  RESTAURANTE: {
+    label: "Restaurante & Gastronomia",
+    subtitle: "Cardápio destaque, reservas rápidas e botão de pedido no WhatsApp",
+    defaultTagline: "Sabor artesanal, ingredientes selecionados e atendimento rápido.",
+  },
+  CLINICA: {
+    label: "Clínica & Saúde",
+    subtitle: "Especialidades, credenciais, mapa da unidade e agendamento direto",
+    defaultTagline: "Cuidado humanizado com tecnologia moderna para o seu bem-estar.",
+  },
+  SERVICOS_LOCAIS: {
+    label: "Serviços Locais & Comércio",
+    subtitle: "Orçamento em 1 clique, diferenciais técnicos e área de atendimento",
+    defaultTagline: "Serviço ágil, garantia real e atendimento especializado na sua região.",
+  },
+};
+
+export const STANDARD_DIFFICULTIES = [
+  "Não possui site",
+  "Site Antigo / Lento",
+  "Sem Presença no Google",
+  "Sem WhatsApp",
+] as const;
+
+export const SCRIPT_CATEGORIES = [
+  { value: "PRIMEIRA_MENSAGEM", label: "1ª Mensagem (Saudação)" },
+  { value: "SEM_SITE", label: "Empresa sem site" },
+  { value: "SITE_ANTIGO", label: "Site antigo / lento" },
+  { value: "VALORES", label: "Tabela de valores" },
+  { value: "FOLLOW_UP", label: "Follow-up" },
+  { value: "GERAL", label: "Abordagem principal" },
+] as const;
+
+export const BR_STATES_META = [
+  { uf: "AC", name: "Acre" },
+  { uf: "AL", name: "Alagoas" },
+  { uf: "AP", name: "Amapá" },
+  { uf: "AM", name: "Amazonas" },
+  { uf: "BA", name: "Bahia" },
+  { uf: "CE", name: "Ceará" },
+  { uf: "DF", name: "Distrito Federal" },
+  { uf: "ES", name: "Espírito Santo" },
+  { uf: "GO", name: "Goiás" },
+  { uf: "MA", name: "Maranhão" },
+  { uf: "MT", name: "Mato Grosso" },
+  { uf: "MS", name: "Mato Grosso do Sul" },
+  { uf: "MG", name: "Minas Gerais" },
+  { uf: "PA", name: "Pará" },
+  { uf: "PB", name: "Paraíba" },
+  { uf: "PR", name: "Paraná" },
+  { uf: "PE", name: "Pernambuco" },
+  { uf: "PI", name: "Piauí" },
+  { uf: "RJ", name: "Rio de Janeiro" },
+  { uf: "RN", name: "Rio Grande do Norte" },
+  { uf: "RS", name: "Rio Grande do Sul" },
+  { uf: "RO", name: "Rondônia" },
+  { uf: "RR", name: "Roraima" },
+  { uf: "SC", name: "Santa Catarina" },
+  { uf: "SP", name: "São Paulo" },
+  { uf: "SE", name: "Sergipe" },
+  { uf: "TO", name: "Tocantins" },
+] as const;
+
+export type BrStateUf = (typeof BR_STATES_META)[number]["uf"];
+
+export const BR_STATES: readonly BrStateUf[] = BR_STATES_META.map((item) => item.uf);
+
+export function normalizeText(value: string): string {
+  return value
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .trim();
+}
+
+export function parseDifficulties(raw: string): string[] {
+  try {
+    const parsed = JSON.parse(raw);
+    if (Array.isArray(parsed)) {
+      return parsed.filter((item): item is string => typeof item === "string" && item.trim().length > 0);
+    }
+    return [];
+  } catch {
+    return raw
+      .split(/[,;|]/)
+      .map((s) => s.trim())
+      .filter(Boolean);
+  }
+}
+
+export function interpolateScript(
+  template: string,
+  vars: {
+    empresa: string;
+    cidade: string;
+    vendedor: string;
+    dificuldade: string;
+    saudacao?: string;
+    nicho?: string;
+  }
+): string {
+  const greeting = vars.saudacao || getGreetingByTimezone().greeting;
+  return template
+    .replace(/\{\{\s*saudacao\s*\}\}/gi, greeting)
+    .replace(/\{\{\s*nicho\s*\}\}/gi, vars.nicho || "negócios locais")
+    .replace(/\{\{\s*empresa\s*\}\}/gi, vars.empresa)
+    .replace(/\{\{\s*cidade\s*\}\}/gi, vars.cidade)
+    .replace(/\{\{\s*vendedor\s*\}\}/gi, vars.vendedor)
+    .replace(/\{\{\s*dificuldade\s*\}\}/gi, vars.dificuldade || "oportunidade de presença digital");
+}
+
+export function buildWhatsAppUrl(phone: string, message: string): string {
+  const digits = phone.replace(/\D/g, "");
+  const normalized = digits.startsWith("55") && digits.length >= 12 ? digits : `55${digits}`;
+  return `https://wa.me/${normalized}?text=${encodeURIComponent(message)}`;
+}
+
+export function formatBRL(value: number): string {
+  return new Intl.NumberFormat("pt-BR", {
+    style: "currency",
+    currency: "BRL",
+  }).format(value);
+}
+
+export function formatPhoneBR(phone: string): string {
+  const digits = phone.replace(/\D/g, "");
+  const local = digits.startsWith("55") && digits.length >= 12 ? digits.slice(2) : digits;
+  if (local.length === 11) {
+    return `(${local.slice(0, 2)}) ${local.slice(2, 7)}-${local.slice(7)}`;
+  }
+  if (local.length === 10) {
+    return `(${local.slice(0, 2)}) ${local.slice(2, 6)}-${local.slice(6)}`;
+  }
+  return phone;
+}
+
+export function formatCountdown(totalSeconds: number): string {
+  const s = Math.max(0, Math.floor(totalSeconds));
+  const hours = Math.floor(s / 3600);
+  const minutes = Math.floor((s % 3600) / 60);
+  const seconds = s % 60;
+  return [hours, minutes, seconds].map((n) => String(n).padStart(2, "0")).join(":");
+}
+
+export const SUPPORTED_TIMEZONES = [
+  { value: "America/Sao_Paulo", label: "Brasília (UTC-3)" },
+  { value: "America/Manaus", label: "Manaus / AM (UTC-4)" },
+  { value: "America/Rio_Branco", label: "Acre / AC (UTC-5)" },
+  { value: "America/Noronha", label: "Noronha (UTC-2)" },
+  { value: "Europe/Lisbon", label: "Lisboa (UTC+0)" },
+] as const;
+
+export const DEFAULT_TIMEZONE = "America/Sao_Paulo";
+
+export function getGreetingByTimezone(
+  timeZone: string = DEFAULT_TIMEZONE,
+  now: Date = new Date()
+): { greeting: string; firstMessage: string; formattedTime: string; hour: number } {
+  let hour = now.getHours();
+  let formattedTime = `${String(hour).padStart(2, "0")}:${String(now.getMinutes()).padStart(2, "0")}`;
+
+  try {
+    const parts = new Intl.DateTimeFormat("pt-BR", {
+      timeZone,
+      hour: "2-digit",
+      minute: "2-digit",
+      hour12: false,
+    }).formatToParts(now);
+
+    const hourPart = parts.find((p) => p.type === "hour")?.value;
+    const minPart = parts.find((p) => p.type === "minute")?.value;
+    if (hourPart !== undefined && minPart !== undefined) {
+      hour = Number(hourPart) % 24;
+      formattedTime = `${String(hour).padStart(2, "0")}:${minPart}`;
+    }
+  } catch {
+    // fallback para horário local se timezone inválido
+  }
+
+  let greeting = "Boa noite";
+  if (hour >= 5 && hour < 12) {
+    greeting = "Bom dia";
+  } else if (hour >= 12 && hour < 18) {
+    greeting = "Boa tarde";
+  }
+
+  return {
+    greeting,
+    firstMessage: `${greeting}, tudo bem?`,
+    formattedTime,
+    hour,
+  };
+}

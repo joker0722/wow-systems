@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 184 72" width="184" height="72" fill="none" role="img" aria-label="WOW Systems — Symmetry Wordmark (Dark)">
+  <!-- Tight, unified symmetrical W · O · W signature typography -->
+  <g transform="translate(14, 10)">
+    <path d="M0 2H6.4L14.4 26.2L21.8 6.5H27.2L34.6 26.2L42.6 2H49L38 35H31.8L24.5 15.2L17.2 35H11L0 2Z" fill="#FFFFFF"/>
+    <g transform="translate(78, 18.5)">
+      <path d="M-12.5 9.2A15.5 15.5 0 0 1 9.2 -12.5" stroke="#E11D48" stroke-width="5.6" stroke-linecap="butt"/>
+      <path d="M12.5 -9.2A15.5 15.5 0 0 1 -9.2 12.5" stroke="#E11D48" stroke-width="5.6" stroke-linecap="butt"/>
+    </g>
+    <path d="M107 2H113.4L121.4 26.2L128.8 6.5H134.2L141.6 26.2L149.6 2H156L145 35H138.8L131.5 15.2L124.2 35H118L107 2Z" fill="#FFFFFF"/>
+  </g>
+  <text x="95" y="61" text-anchor="middle" fill="#A1A1AA" font-family="'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="10.5" font-weight="600" letter-spacing="7.2">SYSTEMS</text>
+</svg>

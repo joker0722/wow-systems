@@ -1,0 +1,241 @@
+/* Hallmark v2.0.0 | theme: wow-executive (light & dark) | genre: modern-minimal | scope: app
+ * critique: bold executive sales command center with Space Grotesk display voice, vivid racing red (#E6192E / #D91428), luminous obsidian dark elevation, and crisp porcelain light mode
+ */
+@import "tailwindcss";
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+/* TEMA CLARO (Porcelana Arquitetônica — nítido e executivo) */
+:root {
+  color-scheme: light;
+  --bg-canvas: #F1F3F7;
+  --bg-surface: #FCFCFD;
+  --bg-elevated: #E9EDF4;
+  --bg-hover: #E0E5EF;
+  --logo-plate: transparent;
+  --border-subtle: #DCE1EC;
+  --border-strong: #BEC6D6;
+  --accent-primary: #D91428;
+  --accent-primary-hover: #B80E20;
+  --accent-primary-soft: rgba(217, 20, 40, 0.10);
+  --accent-glow: rgba(217, 20, 40, 0.08);
+  --grid-line: rgba(15, 23, 42, 0.045);
+  --panel-rim: inset 0 1px 0 rgba(255, 255, 255, 0.9);
+  --text-primary: #0E1117;
+  --text-secondary: #474E5E;
+  --text-muted: #6C7488;
+  --text-on-accent: #F9FAFB;
+  --status-emerald: #059669;
+  --status-emerald-hover: #047857;
+  --status-emerald-soft: rgba(5, 150, 105, 0.12);
+  --status-amber: #D97706;
+  --status-amber-soft: rgba(217, 119, 6, 0.12);
+  --status-danger: #DC2626;
+  --status-danger-soft: rgba(220, 38, 38, 0.12);
+  --card-shadow: 0 1px 2px rgba(14, 17, 23, 0.05), 0 10px 28px -8px rgba(14, 17, 23, 0.07);
+  --cta-shadow: 0 6px 18px -4px rgba(217, 20, 40, 0.42);
+  --ease-out-crisp: cubic-bezier(0.22, 1, 0.36, 1);
+  --dur-micro: 120ms;
+  --dur-short: 200ms;
+  --font-display-family: "Space Grotesk", "Plus Jakarta Sans", ui-sans-serif, system-ui, sans-serif;
+  --font-sans-family: "Plus Jakarta Sans", ui-sans-serif, system-ui, -apple-system, sans-serif;
+  --font-mono-family: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+
+/* TEMA ESCURO (Obsidian Studio — profundidade real e vermelho vivo) */
+:root.dark {
+  color-scheme: dark;
+  --bg-canvas: #06070A;
+  --bg-surface: #101219;
+  --bg-elevated: #171B24;
+  --bg-hover: #202532;
+  --logo-plate: #F4F5F8;
+  --border-subtle: #222735;
+  --border-strong: #353D52;
+  --accent-primary: #E6192E;
+  --accent-primary-hover: #FF2940;
+  --accent-primary-soft: rgba(230, 25, 46, 0.15);
+  --accent-glow: rgba(230, 25, 46, 0.12);
+  --grid-line: rgba(255, 255, 255, 0.032);
+  --panel-rim: inset 0 1px 0 rgba(255, 255, 255, 0.055);
+  --text-primary: #F5F6FA;
+  --text-secondary: #B1B7C7;
+  --text-muted: #767E93;
+  --text-on-accent: #F9FAFB;
+  --status-emerald: #10B981;
+  --status-emerald-hover: #059669;
+  --status-emerald-soft: rgba(16, 185, 129, 0.14);
+  --status-amber: #F59E0B;
+  --status-amber-soft: rgba(245, 158, 11, 0.14);
+  --status-danger: #EF4444;
+  --status-danger-soft: rgba(239, 68, 68, 0.14);
+  --card-shadow: 0 2px 6px rgba(0, 0, 0, 0.45), 0 18px 36px -14px rgba(0, 0, 0, 0.55);
+  --cta-shadow: 0 8px 22px -6px rgba(230, 25, 46, 0.52);
+}
+
+@theme inline {
+  --color-canvas: var(--bg-canvas);
+  --color-surface: var(--bg-surface);
+  --color-elevated: var(--bg-elevated);
+  --color-hover: var(--bg-hover);
+  --color-logo-plate: var(--logo-plate);
+  --color-subtle: var(--border-subtle);
+  --color-strong: var(--border-strong);
+  --color-crimson: var(--accent-primary);
+  --color-crimson-hover: var(--accent-primary-hover);
+  --color-ink: var(--text-primary);
+  --color-ink-secondary: var(--text-secondary);
+  --color-ink-muted: var(--text-muted);
+  --color-on-accent: var(--text-on-accent);
+  --color-emerald-brand: var(--status-emerald);
+  --color-amber-brand: var(--status-amber);
+  --color-danger-brand: var(--status-danger);
+  --font-display: var(--font-display-family);
+  --font-sans: var(--font-sans-family);
+  --font-mono: var(--font-mono-family);
+}
+
+html,
+body {
+  background-color: var(--bg-canvas);
+  color: var(--text-primary);
+  font-family: var(--font-sans-family);
+  overflow-x: clip;
+  min-height: 100%;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  -webkit-tap-highlight-color: transparent;
+  transition: background-color var(--dur-short) var(--ease-out-crisp),
+    color var(--dur-short) var(--ease-out-crisp);
+}
+
+/* Fundo atmosférico sutil com destaque carmesim no topo do palco principal */
+.wow-stage-bg {
+  background-image: radial-gradient(
+    760px 320px at 50% -110px,
+    var(--accent-glow),
+    transparent 72%
+  );
+}
+
+/* Grade arquitetônica discreta para Login e telas de destaque */
+.wow-grid-bg {
+  background-image:
+    radial-gradient(640px 320px at 50% -60px, var(--accent-glow), transparent 72%),
+    linear-gradient(to right, var(--grid-line) 1px, transparent 1px),
+    linear-gradient(to bottom, var(--grid-line) 1px, transparent 1px);
+  background-size: auto, 36px 36px, 36px 36px;
+}
+
+/* Superfície elevada com brilho de borda superior (rim-light) */
+.wow-card,
+.wow-panel {
+  box-shadow: var(--panel-rim), var(--card-shadow);
+}
+
+/* Botão primário com presença executiva */
+.wow-cta {
+  box-shadow: var(--cta-shadow);
+}
+
+/* Garante alto contraste (texto claro) em botões/badges sólidos de cor nos dois temas */
+.bg-crimson.text-ink,
+.bg-emerald-brand.text-ink,
+.bg-danger-brand.text-ink {
+  color: var(--text-on-accent);
+}
+
+*:focus-visible {
+  outline: 2px solid var(--accent-primary);
+  outline-offset: 2px;
+}
+
+select {
+  padding-top: 0;
+  padding-bottom: 0;
+  line-height: 1.2;
+  vertical-align: middle;
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Safe area adaptativa para iPhone (Notch/Dynamic Island), Android e Apps Desktop */
+.pb-safe {
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+}
+
+.pt-safe-header {
+  padding-top: env(safe-area-inset-top, 0px);
+}
+
+@media (display-mode: standalone) {
+  .pt-safe-header {
+    padding-top: calc(max(env(safe-area-inset-top, 0px), 1.5rem) + 0.65rem);
+  }
+}
+
+/* No desktop (telas >= 1024px) em modo aplicativo, mantém o topo rente sem espaço extra de notch */
+@media (min-width: 1024px) and (display-mode: standalone) {
+  .pt-safe-header {
+    padding-top: env(safe-area-inset-top, 0px);
+  }
+}
+
+/* Scrollbar discreta */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+::-webkit-scrollbar-track {
+  background: var(--bg-canvas);
+}
+
+::-webkit-scrollbar-thumb {
+  background: var(--border-subtle);
+  border-radius: 9999px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: var(--border-strong);
+}
+
+@keyframes pin-shake {
+  0%,
+  100% {
+    transform: translateX(0);
+  }
+  18% {
+    transform: translateX(-8px);
+  }
+  36% {
+    transform: translateX(7px);
+  }
+  54% {
+    transform: translateX(-6px);
+  }
+  72% {
+    transform: translateX(5px);
+  }
+  88% {
+    transform: translateX(-3px);
+  }
+}
+
+.animate-pin-shake {
+  animation: pin-shake 0.38s var(--ease-out-crisp) both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-pin-shake {
+    animation: none;
+  }
+  *,
+  *::before,
+  *::after {
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+  }
+}

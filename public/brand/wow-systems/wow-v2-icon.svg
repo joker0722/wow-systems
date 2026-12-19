@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64" fill="none" role="img" aria-label="WOW Systems Icon — Symmetry Emblem">
+  <!-- Signature 45-degree precision-sliced crimson O framing a sharp white geometric W -->
+  <g transform="translate(32, 32)">
+    <path d="M-19.2 13.8A23.6 23.6 0 0 1 13.8 -19.2" stroke="#E11D48" stroke-width="4.4" stroke-linecap="butt"/>
+    <path d="M19.2 -13.8A23.6 23.6 0 0 1 -13.8 19.2" stroke="#E11D48" stroke-width="4.4" stroke-linecap="butt"/>
+  </g>
+  <!-- Crisp geometric W centered inside the crimson O ring -->
+  <path d="M17.2 22.5H21.9L25.8 35.8L29.6 24.8H34.4L38.2 35.8L42.1 22.5H46.8L40.6 42H36.2L32 29.8L27.8 42H23.4L17.2 22.5Z" fill="#FFFFFF"/>
+</svg>

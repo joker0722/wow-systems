@@ -1,0 +1,642 @@
+"use client";
+
+import React from "react";
+import {
+  AlertTriangle,
+  Building2,
+  CheckCircle2,
+  Clock,
+  DollarSign,
+  Hand,
+  MapPin,
+  Sparkles,
+  Target,
+  Users,
+} from "lucide-react";
+import {
+  formatBRL,
+  formatPhoneBR,
+  LEAD_STATUS_META,
+} from "@/lib/constants";
+import type { LeadStatus } from "@/lib/constants";
+import type { CurrentUser, LeadItem, WorkspaceKpis } from "@/types/crm";
+
+type LeadsWorkspaceViewProps = {
+  mode: "regional" | "free" | "mine";
+  user: CurrentUser;
+  leads: LeadItem[];
+  kpis: WorkspaceKpis;
+  loading: boolean;
+  difficultyTab: "all" | "no_site" | "old_site" | "no_whatsapp";
+  onChangeDifficultyTab: (tab: "all" | "no_site" | "old_site" | "no_whatsapp") => void;
+  mineFilter: "all" | "pending_contact" | "contacted" | "negotiation" | "closed_lost";
+  onChangeMineFilter: (
+    f: "all" | "pending_contact" | "contacted" | "negotiation" | "closed_lost"
+  ) => void;
+  niches: string[];
+  selectedNiche: string;
+  onChangeNiche: (niche: string) => void;
+  selectedState: string;
+  selectedCities: string[];
+  selectedLeadId: string | null;
+  claimingId: string | null;
+  onSelectLead: (lead: LeadItem) => void;
+  onClaimLead: (lead: LeadItem) => Promise<void>;
+  onOpenCloseSale: (lead: LeadItem) => void;
+  onOpenAiProspecting: () => void;
+};
+
+export function LeadsWorkspaceView({
+  mode,
+  user,
+  leads,
+  kpis,
+  loading,
+  difficultyTab,
+  onChangeDifficultyTab,
+  mineFilter,
+  onChangeMineFilter,
+  niches,
+  selectedNiche,
+  onChangeNiche,
+  selectedState,
+  selectedCities,
+  selectedLeadId,
+  claimingId,
+  onSelectLead,
+  onClaimLead,
+  onOpenCloseSale,
+  onOpenAiProspecting,
+}: LeadsWorkspaceViewProps) {
+  const goalPct =
+    kpis.dailyGoal > 0
+      ? Math.min(100, Math.round((kpis.contactedTodayCount / kpis.dailyGoal) * 100))
+      : 0;
+  const remainingToday = Math.max(0, kpis.dailyGoal - kpis.contactedTodayCount);
+
+  const displayedLeads =
+    mode === "mine"
+      ? leads.filter((l) => {
+          if (mineFilter === "pending_contact") {
+            return l.status === "EM_ATENDIMENTO" && !l.contactedAt;
+          }
+          if (mineFilter === "contacted") {
+            return l.status === "CONTATADO" || Boolean(l.contactedAt && l.status === "EM_ATENDIMENTO");
+          }
+          if (mineFilter === "negotiation") {
+            return l.status === "NEGOCIACAO";
+          }
+          if (mineFilter === "closed_lost") {
+            return l.status === "FECHADO" || l.status === "PERDIDO";
+          }
+          return true;
+        })
+      : leads;
+
+  const uncontactedCount =
+    mode === "mine"
+      ? leads.filter((l) => l.status === "EM_ATENDIMENTO" && !l.contactedAt).length
+      : 0;
+
+  const screenTitle =
+    mode === "regional"
+      ? "Prospecção Regional"
+      : mode === "free"
+        ? "Fila de Leads Livres"
+        : "Meus Atendimentos";
+
+  const activeRegionLabel =
+    selectedCities.length > 0
+      ? selectedCities.length <= 2
+        ? selectedCities.join(", ")
+        : `${selectedCities.slice(0, 2).join(", ")} (+${selectedCities.length - 2})`
+      : selectedState !== "TODOS"
+        ? `Estado de ${selectedState}`
+        : "Brasil inteiro";
+
+  return (
+    <div className="space-y-6">
+      {/* Cabeçalho de Comando Executivo */}
+      <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
+        <div>
+          <h1 className="font-display text-2xl font-bold tracking-tight text-ink sm:text-3xl">
+            {screenTitle}
+          </h1>
+          <p className="mt-1 text-sm text-ink-secondary">
+            {activeRegionLabel}: {displayedLeads.length} empresa
+            {displayedLeads.length === 1 ? "" : "s"} no recorte atual.
+          </p>
+        </div>
+
+        <button
+          type="button"
+          onClick={onOpenAiProspecting}
+          className="wow-cta inline-flex h-11 shrink-0 items-center justify-center gap-2 rounded-xl bg-crimson px-5 text-xs font-semibold text-ink transition-colors hover:bg-crimson-hover active:translate-y-px"
+        >
+          <Sparkles className="h-4 w-4" />
+          Buscar 20 leads com IA
+        </button>
+      </div>
+
+      {/* 3 Cards KPI Executivos */}
+      <section
+        aria-label="Indicadores principais"
+        className="grid grid-cols-1 gap-4 md:grid-cols-3"
+      >
+        <div className="wow-panel relative overflow-hidden rounded-2xl border border-subtle bg-surface p-5">
+          <div className="flex items-center justify-between gap-3">
+            <span className="flex h-9 w-9 items-center justify-center rounded-xl border border-emerald-brand/25 bg-emerald-brand/12 text-emerald-brand">
+              <Users className="h-4 w-4" />
+            </span>
+            <span className="rounded-lg bg-emerald-brand/12 px-2 py-0.5 text-[11px] font-semibold text-emerald-brand">
+              Fila ativa
+            </span>
+          </div>
+          <div className="mt-4 text-xs font-medium text-ink-secondary">Leads livres</div>
+          <div className="mt-1 font-display text-3xl font-bold tracking-tight text-ink tabular-nums sm:text-4xl">
+            {kpis.freeLeadsCount}
+          </div>
+          <p className="mt-1.5 text-xs text-ink-muted">
+            Prontos para assumir na região selecionada
+          </p>
+        </div>
+
+        <div className="wow-panel relative overflow-hidden rounded-2xl border border-subtle bg-surface p-5">
+          <div className="flex items-center justify-between gap-3">
+            <span className="flex h-9 w-9 items-center justify-center rounded-xl border border-crimson/25 bg-crimson/12 text-crimson">
+              <Target className="h-4 w-4" />
+            </span>
+            <span className="font-mono text-xs font-semibold text-ink-secondary tabular-nums">
+              {kpis.contactedTodayCount}/{kpis.dailyGoal} hoje
+            </span>
+          </div>
+          <div className="mt-4 flex items-baseline justify-between gap-2">
+            <span className="text-xs font-medium text-ink-secondary">Em atendimento</span>
+            <span className="font-mono text-xs font-semibold text-crimson tabular-nums">
+              {goalPct}%
+            </span>
+          </div>
+          <div className="mt-1 font-display text-3xl font-bold tracking-tight text-ink tabular-nums sm:text-4xl">
+            {kpis.myActiveCount}
+          </div>
+          <div className="mt-3 h-1.5 w-full overflow-hidden rounded-full bg-elevated">
+            <div
+              className="h-full rounded-full bg-crimson"
+              style={{ width: `${goalPct}%` }}
+            />
+          </div>
+          <p className="mt-1.5 text-xs text-ink-muted">
+            {remainingToday === 0
+              ? "Meta diária concluída"
+              : `Faltam ${remainingToday} contatos hoje`}
+          </p>
+        </div>
+
+        <div className="wow-panel relative overflow-hidden rounded-2xl border border-subtle bg-surface p-5">
+          <div className="flex items-center justify-between gap-3">
+            <span className="flex h-9 w-9 items-center justify-center rounded-xl border border-amber-brand/25 bg-amber-brand/12 text-amber-brand">
+              <DollarSign className="h-4 w-4" />
+            </span>
+            <span className="rounded-lg bg-amber-brand/12 px-2 py-0.5 text-[11px] font-semibold text-amber-brand">
+              {kpis.monthRevenuePending > 0 ? "Com pendências" : "Conferido"}
+            </span>
+          </div>
+          <div className="mt-4 text-xs font-medium text-ink-secondary">
+            {user.role === "ADMIN" ? "Faturamento do mês" : "Minhas vendas no mês"}
+          </div>
+          <div className="mt-1 font-display text-3xl font-bold tracking-tight text-ink tabular-nums sm:text-4xl">
+            {formatBRL(kpis.monthRevenueApproved)}
+          </div>
+          <p className="mt-1.5 text-xs text-ink-muted">
+            {kpis.monthRevenuePending > 0
+              ? `${formatBRL(kpis.monthRevenuePending)} aguardando aprovação`
+              : user.role === "ADMIN"
+                ? "Total aprovado no mês corrente"
+                : "Total aprovado das suas vendas"}
+          </p>
+        </div>
+      </section>
+
+      {/* Banner de progresso exclusivo da aba Meus Atendimentos */}
+      {mode === "mine" && (
+        <section className="rounded-2xl border border-subtle bg-surface p-4">
+          <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+            <div>
+              <h2 className="text-sm font-semibold text-ink">
+                Meta de hoje: {kpis.contactedTodayCount} de {kpis.dailyGoal} contatados
+                {remainingToday > 0 ? ` (faltam ${remainingToday})` : " (concluída)"}
+              </h2>
+              <p className="mt-0.5 text-xs text-ink-secondary">
+                {uncontactedCount > 0
+                  ? `${uncontactedCount} lead${uncontactedCount > 1 ? "s" : ""} aguardando o primeiro disparo no WhatsApp (expiram em 24h).`
+                  : "Todos os seus leads já receberam contato."}
+              </p>
+            </div>
+            <div className="flex gap-1.5 overflow-x-auto pb-1 lg:pb-0">
+              {(
+                [
+                  { id: "all", label: "Todos" },
+                  { id: "pending_contact", label: `Falta chamar (${uncontactedCount})` },
+                  { id: "contacted", label: "Contatados" },
+                  { id: "negotiation", label: "Negociação" },
+                  { id: "closed_lost", label: "Fechados" },
+                ] as const
+              ).map((tab) => (
+                <button
+                  key={tab.id}
+                  type="button"
+                  onClick={() => onChangeMineFilter(tab.id)}
+                  className={`h-9 shrink-0 rounded-lg border px-3 text-xs font-medium transition-colors ${
+                    mineFilter === tab.id
+                      ? "border-crimson bg-crimson/15 text-ink"
+                      : "border-subtle bg-canvas text-ink-secondary hover:border-strong hover:text-ink"
+                  }`}
+                >
+                  {tab.label}
+                </button>
+              ))}
+            </div>
+          </div>
+        </section>
+      )}
+
+      {/* Barra de filtros rápidos + Nicho + CTA Buscar Leads IA */}
+      {mode !== "mine" && (
+        <section className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+          <div
+            className="flex items-center gap-1.5 overflow-x-auto pb-1 sm:pb-0"
+            role="tablist"
+            aria-label="Filtro rápido por dificuldade"
+          >
+            {(
+              [
+                { id: "all", label: "Todos" },
+                { id: "no_site", label: "Sem Site" },
+                { id: "old_site", label: "Site Antigo" },
+                { id: "no_whatsapp", label: "Sem WhatsApp" },
+              ] as const
+            ).map((tab) => (
+              <button
+                key={tab.id}
+                role="tab"
+                aria-selected={difficultyTab === tab.id}
+                type="button"
+                onClick={() => onChangeDifficultyTab(tab.id)}
+                className={`h-9 shrink-0 rounded-lg border px-3.5 text-xs font-medium transition-colors ${
+                  difficultyTab === tab.id
+                    ? "border-crimson bg-crimson text-ink"
+                    : "border-subtle bg-surface text-ink-secondary hover:border-strong hover:text-ink"
+                }`}
+              >
+                {tab.label}
+              </button>
+            ))}
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            <select
+              id="niche-filter"
+              aria-label="Filtrar por nicho"
+              value={selectedNiche}
+              onChange={(e) => onChangeNiche(e.target.value)}
+              className="h-9 flex-1 rounded-xl border border-subtle bg-surface px-3 text-base text-ink focus:border-crimson sm:flex-none sm:text-xs"
+            >
+              <option value="TODOS">Todos os nichos</option>
+              {niches.map((n) => (
+                <option key={n} value={n}>
+                  {n}
+                </option>
+              ))}
+            </select>
+          </div>
+        </section>
+      )}
+
+      {/* Lista de Leads: Cards empilhados no Mobile + Tabela limpa no Desktop */}
+      <section className="wow-panel overflow-hidden rounded-2xl border border-subtle bg-surface">
+        <div className="flex items-center justify-between gap-3 border-b border-subtle px-4 py-3.5 sm:px-5">
+          <div>
+            <h2 className="font-display text-sm font-semibold text-ink">
+              Carteira de empresas
+            </h2>
+            <p className="text-xs text-ink-muted">
+              {displayedLeads.length} empresa{displayedLeads.length === 1 ? "" : "s"}. Toque em qualquer linha para abrir a ficha completa.
+            </p>
+          </div>
+        </div>
+
+        {loading ? (
+          <div className="divide-y divide-subtle">
+            {[1, 2, 3, 4].map((n) => (
+              <div key={n} className="h-16 animate-pulse bg-surface/60 px-5 py-4" />
+            ))}
+          </div>
+        ) : displayedLeads.length === 0 ? (
+          <div className="flex flex-col items-center justify-center px-6 py-14 text-center">
+            <Building2 className="h-8 w-8 text-ink-muted" />
+            <h3 className="mt-3 text-sm font-semibold text-ink">
+              {selectedCities.length > 0
+                ? `Nenhum lead na base para ${selectedCities.slice(0, 2).join(", ")}${selectedCities.length > 2 ? ` (+${selectedCities.length - 2})` : ""}`
+                : selectedState !== "TODOS"
+                  ? `Nenhum lead na base em ${selectedState} ainda`
+                  : "Nenhum lead encontrado neste filtro"}
+            </h3>
+            <p className="mt-1 max-w-sm text-xs leading-relaxed text-ink-secondary">
+              {mode === "mine"
+                ? "Assuma empresas na fila livre ou peça para a IA buscar novos leads na região escolhida."
+                : "Você pode prospectar em qualquer cidade do Brasil usando a busca por IA ou cadastrando/importando leads."}
+            </p>
+            <button
+              type="button"
+              onClick={onOpenAiProspecting}
+              className="mt-4 inline-flex h-10 items-center gap-1.5 rounded-lg bg-crimson px-4 text-xs font-semibold text-ink transition-colors hover:bg-crimson-hover"
+            >
+              <Sparkles className="h-4 w-4" />
+              {selectedCities.length > 0
+                ? `Buscar leads em ${selectedCities[0]} com IA`
+                : selectedState !== "TODOS"
+                  ? `Buscar leads em ${selectedState} com IA`
+                  : "Buscar mais leads com IA"}
+            </button>
+          </div>
+        ) : (
+          <>
+            {/* MOBILE VIEW (< md): Cards táteis sem rolagem horizontal */}
+            <div className="divide-y divide-subtle md:hidden">
+              {displayedLeads.map((lead) => {
+                const statusMeta =
+                  LEAD_STATUS_META[lead.status as LeadStatus] ??
+                  LEAD_STATUS_META.DISPONIVEL;
+                const isAvailable = lead.status === "DISPONIVEL" && !lead.assignedToId;
+                const isSelected = selectedLeadId === lead.id;
+
+                return (
+                  <article
+                    key={lead.id}
+                    onClick={() => onSelectLead(lead)}
+                    className={`cursor-pointer space-y-3 p-4 transition-colors ${
+                      isSelected ? "bg-crimson/10" : "active:bg-hover"
+                    }`}
+                  >
+                    <div className="flex items-start justify-between gap-3">
+                      <div className="min-w-0">
+                        <h3 className="truncate text-sm font-semibold text-ink">
+                          {lead.companyName}
+                        </h3>
+                        <p className="mt-0.5 text-xs text-ink-secondary">
+                          {lead.niche} ({lead.city}/{lead.state})
+                        </p>
+                      </div>
+                      <span
+                        className={`inline-flex shrink-0 items-center gap-1 rounded-md px-2 py-0.5 text-[11px] font-medium ${
+                          statusMeta.tone === "emerald"
+                            ? "bg-emerald-brand/15 text-emerald-brand"
+                            : statusMeta.tone === "amber"
+                              ? "bg-amber-brand/15 text-amber-brand"
+                              : statusMeta.tone === "crimson"
+                                ? "bg-crimson/15 text-crimson"
+                                : statusMeta.tone === "danger"
+                                  ? "bg-danger-brand/15 text-danger-brand"
+                                  : "bg-elevated text-ink-secondary"
+                        }`}
+                      >
+                        {statusMeta.label}
+                      </span>
+                    </div>
+
+                    <div className="flex flex-wrap gap-1.5">
+                      {lead.difficultiesList.map((diff) => {
+                        const isSevere = diff.toLowerCase().includes("não possui");
+                        return (
+                          <span
+                            key={diff}
+                            className={`inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-[11px] font-medium ${
+                              isSevere
+                                ? "bg-crimson/15 text-crimson"
+                                : "bg-amber-brand/15 text-amber-brand"
+                            }`}
+                          >
+                            <AlertTriangle className="h-3 w-3 shrink-0" />
+                            {diff}
+                          </span>
+                        );
+                      })}
+                    </div>
+
+                    <div
+                      className="flex items-center justify-between gap-2 pt-1"
+                      onClick={(e) => e.stopPropagation()}
+                    >
+                      <span className="font-mono text-xs text-ink-muted tabular-nums">
+                        {formatPhoneBR(lead.phone)}
+                      </span>
+
+                      {isAvailable ? (
+                        <button
+                          type="button"
+                          disabled={claimingId === lead.id}
+                          onClick={() => void onClaimLead(lead)}
+                          className="inline-flex h-10 items-center gap-1.5 whitespace-nowrap rounded-lg bg-emerald-brand px-4 text-xs font-semibold text-ink active:translate-y-px disabled:opacity-50"
+                        >
+                          <Hand className="h-3.5 w-3.5" />
+                          {claimingId === lead.id ? "Assumindo…" : "Assumir Lead"}
+                        </button>
+                      ) : lead.assignedToId === user.id &&
+                        lead.status !== "FECHADO" &&
+                        lead.status !== "PERDIDO" ? (
+                        <div className="flex items-center gap-2">
+                          <button
+                            type="button"
+                            onClick={() => onSelectLead(lead)}
+                            className="inline-flex h-10 items-center rounded-lg border border-subtle bg-canvas px-3 text-xs font-medium text-ink"
+                          >
+                            Ficha
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => onOpenCloseSale(lead)}
+                            className="inline-flex h-10 items-center rounded-lg bg-emerald-brand/20 px-3 text-xs font-semibold text-emerald-brand"
+                          >
+                            Fechar
+                          </button>
+                        </div>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() => onSelectLead(lead)}
+                          className="inline-flex h-10 items-center rounded-lg border border-subtle bg-canvas px-3.5 text-xs font-medium text-ink-secondary"
+                        >
+                          Ver ficha
+                        </button>
+                      )}
+                    </div>
+                  </article>
+                );
+              })}
+            </div>
+
+            {/* DESKTOP VIEW (md+): Tabela limpa com divisórias horizontais */}
+            <div className="hidden overflow-x-auto md:block">
+              <table className="w-full border-collapse text-left text-xs">
+                <thead>
+                  <tr className="border-b border-subtle text-ink-secondary">
+                    <th className="whitespace-nowrap px-5 py-3 font-medium">Empresa</th>
+                    <th className="whitespace-nowrap px-4 py-3 font-medium">Dificuldades</th>
+                    <th className="whitespace-nowrap px-4 py-3 font-medium">Cidade</th>
+                    <th className="whitespace-nowrap px-4 py-3 font-medium">Status</th>
+                    <th className="whitespace-nowrap px-5 py-3 text-right font-medium">Ação</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-subtle">
+                  {displayedLeads.map((lead) => {
+                    const statusMeta =
+                      LEAD_STATUS_META[lead.status as LeadStatus] ??
+                      LEAD_STATUS_META.DISPONIVEL;
+                    const isAvailable = lead.status === "DISPONIVEL" && !lead.assignedToId;
+                    const isSelected = selectedLeadId === lead.id;
+
+                    return (
+                      <tr
+                        key={lead.id}
+                        onClick={() => onSelectLead(lead)}
+                        className={`cursor-pointer transition-colors ${
+                          isSelected ? "bg-crimson/10" : "hover:bg-hover"
+                        }`}
+                      >
+                        <td className="px-5 py-3.5">
+                          <div className="flex items-center gap-3">
+                            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-subtle bg-elevated font-display text-xs font-bold text-ink">
+                              {lead.companyName
+                                .split(/\s+/)
+                                .slice(0, 2)
+                                .map((w) => w[0])
+                                .join("")
+                                .toUpperCase()}
+                            </span>
+                            <div className="min-w-0">
+                              <div className="truncate font-semibold text-ink">
+                                {lead.companyName}
+                              </div>
+                              <div className="mt-0.5 flex flex-wrap items-center gap-2 text-[11px] text-ink-secondary">
+                                <span>{lead.niche}</span>
+                                <span className="whitespace-nowrap font-mono text-ink-muted tabular-nums">
+                                  {formatPhoneBR(lead.phone)}
+                                </span>
+                              </div>
+                            </div>
+                          </div>
+                        </td>
+
+                        <td className="px-4 py-3.5">
+                          <div className="flex flex-wrap gap-1.5">
+                            {lead.difficultiesList.map((diff) => {
+                              const isSevere = diff.toLowerCase().includes("não possui");
+                              return (
+                                <span
+                                  key={diff}
+                                  className={`inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-[11px] font-medium ${
+                                    isSevere
+                                      ? "bg-crimson/15 text-crimson"
+                                      : "bg-amber-brand/15 text-amber-brand"
+                                  }`}
+                                >
+                                  <AlertTriangle className="h-3 w-3 shrink-0" />
+                                  {diff}
+                                </span>
+                              );
+                            })}
+                          </div>
+                        </td>
+
+                        <td className="whitespace-nowrap px-4 py-3.5 text-ink-secondary">
+                          <span className="inline-flex items-center gap-1">
+                            <MapPin className="h-3.5 w-3.5 text-ink-muted" />
+                            {lead.city}/{lead.state}
+                          </span>
+                        </td>
+
+                        <td className="px-4 py-3.5">
+                          <div className="flex flex-col gap-0.5">
+                            <span
+                              className={`inline-flex w-fit items-center gap-1 rounded-md px-2 py-0.5 text-[11px] font-medium ${
+                                statusMeta.tone === "emerald"
+                                  ? "bg-emerald-brand/15 text-emerald-brand"
+                                  : statusMeta.tone === "amber"
+                                    ? "bg-amber-brand/15 text-amber-brand"
+                                    : statusMeta.tone === "crimson"
+                                      ? "bg-crimson/15 text-crimson"
+                                      : statusMeta.tone === "danger"
+                                        ? "bg-danger-brand/15 text-danger-brand"
+                                        : "bg-elevated text-ink-secondary"
+                              }`}
+                            >
+                              {lead.contactedAt ? (
+                                <CheckCircle2 className="h-3 w-3" />
+                              ) : lead.status === "EM_ATENDIMENTO" ? (
+                                <Clock className="h-3 w-3" />
+                              ) : null}
+                              {statusMeta.label}
+                            </span>
+                            {user.role === "ADMIN" && lead.assignedTo && (
+                              <span className="text-[11px] text-ink-muted">
+                                {lead.assignedTo.name}
+                              </span>
+                            )}
+                          </div>
+                        </td>
+
+                        <td
+                          className="px-5 py-3.5 text-right"
+                          onClick={(e) => e.stopPropagation()}
+                        >
+                          {isAvailable ? (
+                            <button
+                              type="button"
+                              disabled={claimingId === lead.id}
+                              onClick={() => void onClaimLead(lead)}
+                              className="inline-flex h-9 items-center gap-1.5 whitespace-nowrap rounded-xl border border-emerald-brand/35 bg-emerald-brand/12 px-3.5 text-xs font-semibold text-emerald-brand transition-colors hover:border-emerald-brand hover:bg-emerald-brand hover:text-on-accent active:translate-y-px disabled:opacity-50"
+                            >
+                              <Hand className="h-3.5 w-3.5 shrink-0" />
+                              {claimingId === lead.id ? "Assumindo…" : "Assumir Lead"}
+                            </button>
+                          ) : lead.assignedToId === user.id &&
+                            lead.status !== "FECHADO" &&
+                            lead.status !== "PERDIDO" ? (
+                            <div className="inline-flex items-center gap-1.5">
+                              <button
+                                type="button"
+                                onClick={() => onSelectLead(lead)}
+                                className="inline-flex h-9 items-center whitespace-nowrap rounded-lg border border-subtle bg-canvas px-3 text-xs font-medium text-ink transition-colors hover:border-strong hover:bg-elevated"
+                              >
+                                Abrir ficha
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => onOpenCloseSale(lead)}
+                                className="inline-flex h-9 items-center whitespace-nowrap rounded-lg bg-emerald-brand/20 px-3 text-xs font-semibold text-emerald-brand transition-colors hover:bg-emerald-brand/30"
+                              >
+                                Fechar venda
+                              </button>
+                            </div>
+                          ) : (
+                            <button
+                              type="button"
+                              onClick={() => onSelectLead(lead)}
+                              className="inline-flex h-9 items-center whitespace-nowrap rounded-lg border border-subtle bg-canvas px-3 text-xs font-medium text-ink-secondary transition-colors hover:border-strong hover:text-ink"
+                            >
+                              Ver ficha
+                            </button>
+                          )}
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          </>
+        )}
+      </section>
+    </div>
+  );
+}

@@ -1,0 +1,16 @@
+node_modules
+.next
+out
+.git
+.env
+.env.local
+.wow-runtime-secrets.json
+prisma/dev.db
+prisma/dev.db-journal
+public/uploads/comprovantes/*
+!public/uploads/comprovantes/.gitkeep
+*.zip
+*.log
+discloud
+projeto.md
+scripts/security-and-e2e-test.ts

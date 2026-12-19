@@ -1,0 +1,35 @@
+# Dependências
+node_modules/
+
+# Builds & cache Next.js / TypeScript
+.next/
+out/
+tsconfig.tsbuildinfo
+.eslintcache
+coverage/
+
+# Vercel local link & OIDC
+.vercel/
+
+# Variáveis de ambiente e segredos locais (nunca subir ao GitHub)
+.env
+.env*
+!.env.example
+.wow-runtime-secrets.json
+
+# Bancos locais SQLite (se utilizados em dev)
+prisma/*.db
+prisma/*.db-journal
+*.db
+*.db-journal
+
+# Comprovantes enviados localmente (mantém apenas .gitkeep)
+public/uploads/comprovantes/*
+!public/uploads/comprovantes/.gitkeep
+
+# Logs, pacotes temporários e arquivos de SO
+discloud/
+*.zip
+*.log
+.DS_Store
+Thumbs.db

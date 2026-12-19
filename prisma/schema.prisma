@@ -1,0 +1,156 @@
+// WOW Systems — Prisma Schema (PostgreSQL para Vercel / Produção)
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id        String   @id @default(cuid())
+  name      String
+  role      String   @default("VENDEDOR") // "ADMIN" | "VENDEDOR"
+  pinHash   String
+  pinLookup String   @unique // HMAC-SHA256 do PIN (garante unicidade sem expor PIN em texto puro)
+  active    Boolean  @default(true)
+  dailyGoal Int      @default(25)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  leads         Lead[]
+  sales         Sale[]         @relation("SellerSales")
+  reviewedSales Sale[]         @relation("ReviewedSales")
+  loginAttempts LoginAttempt[]
+  sitePreviews  SitePreview[]
+
+  @@index([role, active])
+}
+
+model IpRateLimit {
+  id             String    @id @default(cuid())
+  ip             String    @unique
+  failedAttempts Int       @default(0)
+  windowStart    DateTime  @default(now())
+  lockedUntil    DateTime?
+  strikeCount    Int       @default(0)
+  updatedAt      DateTime  @updatedAt
+
+  @@index([lockedUntil])
+}
+
+model LoginAttempt {
+  id        String   @id @default(cuid())
+  ip        String
+  success   Boolean
+  userId    String?
+  user      User?    @relation(fields: [userId], references: [id], onDelete: SetNull)
+  userAgent String?
+  createdAt DateTime @default(now())
+
+  @@index([ip, createdAt])
+  @@index([createdAt])
+}
+
+model Lead {
+  id            String    @id @default(cuid())
+  companyName   String
+  niche         String
+  phone         String
+  city          String
+  state         String    @default("SP")
+  address       String?
+  googleMapsUrl String?
+  difficulties  String    @default("[]") // JSON array de strings
+  hasWebsite    Boolean   @default(false)
+  websiteUrl    String?
+  status        String    @default("DISPONIVEL") // DISPONIVEL | EM_ATENDIMENTO | CONTATADO | NEGOCIACAO | FECHADO | PERDIDO
+  assignedToId  String?
+  assignedTo    User?     @relation(fields: [assignedToId], references: [id], onDelete: SetNull)
+  assignedAt    DateTime?
+  contactedAt   DateTime?
+  notes         String?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  sales    Sale[]
+  previews SitePreview[]
+
+  @@index([status, state, city])
+  @@index([assignedToId, status])
+  @@index([assignedAt, contactedAt])
+}
+
+model ScriptTemplate {
+  id        String   @id @default(cuid())
+  title     String
+  category  String   // SEM_SITE | SITE_ANTIGO | VALORES | FOLLOW_UP | GERAL
+  content   String
+  priceInfo String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+model Sale {
+  id                  String    @id @default(cuid())
+  leadId              String
+  lead                Lead      @relation(fields: [leadId], references: [id], onDelete: Cascade)
+  sellerId            String
+  seller              User      @relation("SellerSales", fields: [sellerId], references: [id], onDelete: Cascade)
+  amount              Float
+  paymentMethod       String    // PIX | CARTAO | BOLETO | DINHEIRO
+  receiptUrl          String
+  receiptOriginalName String?
+  receiptMimeType     String?
+  status              String    @default("PENDENTE") // PENDENTE | APROVADO | REJEITADO
+  notes               String?
+  reviewedById        String?
+  reviewedBy          User?     @relation("ReviewedSales", fields: [reviewedById], references: [id], onDelete: SetNull)
+  reviewedAt          DateTime?
+  createdAt           DateTime  @default(now())
+  updatedAt           DateTime  @updatedAt
+
+  @@index([sellerId, createdAt])
+  @@index([status, createdAt])
+}
+
+model SitePreview {
+  id            String   @id @default(cuid())
+  slug          String   @unique
+  leadId        String?
+  lead          Lead?    @relation(fields: [leadId], references: [id], onDelete: SetNull)
+  templateType  String   // DELIVERY | AGENDAMENTO | CATALOGO_ORCAMENTO | INSTITUCIONAL | GEMINI_AI
+  companyName   String
+  accentColor   String   @default("#E11D48")
+  city          String?
+  phone         String?
+  tagline       String?
+  blueprintJson String?  // Blueprint interativo multi-telas (JSON estruturado)
+  generatedHtml String?  // Opcional: HTML legado/customizado
+  referenceId   String?
+  reference     PreviewReference? @relation(fields: [referenceId], references: [id], onDelete: SetNull)
+  createdById   String?
+  createdBy     User?    @relation(fields: [createdById], references: [id], onDelete: SetNull)
+  createdAt     DateTime @default(now())
+
+  @@index([leadId])
+}
+
+model PreviewReference {
+  id          String        @id @default(cuid())
+  name        String
+  niche       String
+  description String?
+  sourceHtml  String        // Código-base ou estrutura de referência enviada pelo usuário
+  createdAt   DateTime      @default(now())
+  updatedAt   DateTime      @updatedAt
+  previews    SitePreview[]
+}
+
+model AppSetting {
+  key       String   @id
+  value     String
+  updatedAt DateTime @updatedAt
+}

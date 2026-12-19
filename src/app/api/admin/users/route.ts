@@ -1,0 +1,134 @@
+import { NextRequest, NextResponse } from "next/server";
+import { z } from "zod";
+import { prisma } from "@/lib/prisma";
+import { requireAdmin } from "@/lib/auth";
+import {
+  computePinLookup,
+  generateRandomSixDigitPin,
+  hashPin,
+  validateSameOrigin,
+} from "@/lib/security";
+
+const createUserSchema = z.object({
+  name: z.string().trim().min(2, "Informe o nome do colaborador.").max(80),
+  role: z.enum(["ADMIN", "VENDEDOR"]),
+  dailyGoal: z.number().int().min(1).max(500).default(25),
+  pin: z
+    .string()
+    .regex(/^\d{6}$/, "O PIN deve ter exatamente 6 dígitos numéricos.")
+    .optional(),
+});
+
+async function allocateUniquePin(customPin?: string): Promise<string | null> {
+  if (customPin) {
+    const lookup = computePinLookup(customPin);
+    const exists = await prisma.user.findUnique({
+      where: { pinLookup: lookup },
+      select: { id: true },
+    });
+    if (exists) return null;
+    return customPin;
+  }
+
+  for (let attempt = 0; attempt < 25; attempt++) {
+    const candidate = generateRandomSixDigitPin();
+    const lookup = computePinLookup(candidate);
+    const exists = await prisma.user.findUnique({
+      where: { pinLookup: lookup },
+      select: { id: true },
+    });
+    if (!exists) return candidate;
+  }
+  return null;
+}
+
+export async function GET() {
+  const auth = await requireAdmin();
+  if (auth.error) return auth.error;
+
+  const users = await prisma.user.findMany({
+    orderBy: [{ role: "asc" }, { createdAt: "asc" }],
+    select: {
+      id: true,
+      name: true,
+      role: true,
+      active: true,
+      dailyGoal: true,
+      createdAt: true,
+      _count: {
+        select: {
+          leads: true,
+          sales: true,
+        },
+      },
+    },
+  });
+
+  return NextResponse.json({ users });
+}
+
+export async function POST(request: NextRequest) {
+  if (!validateSameOrigin(request)) {
+    return NextResponse.json({ error: "Origem inválida." }, { status: 403 });
+  }
+
+  const auth = await requireAdmin();
+  if (auth.error) return auth.error;
+
+  let body: unknown;
+  try {
+    body = await request.json();
+  } catch {
+    return NextResponse.json({ error: "JSON inválido." }, { status: 400 });
+  }
+
+  const parsed = createUserSchema.safeParse(body);
+  if (!parsed.success) {
+    return NextResponse.json(
+      { error: parsed.error.issues[0]?.message || "Dados do usuário inválidos." },
+      { status: 400 }
+    );
+  }
+
+  const uniquePin = await allocateUniquePin(parsed.data.pin);
+  if (!uniquePin) {
+    return NextResponse.json(
+      {
+        error: parsed.data.pin
+          ? "Este PIN já está em uso por outro usuário. Escolha outro PIN de 6 dígitos."
+          : "Não foi possível gerar um PIN único. Tente novamente.",
+      },
+      { status: 409 }
+    );
+  }
+
+  const { pinHash, pinLookup } = await hashPin(uniquePin);
+
+  const created = await prisma.user.create({
+    data: {
+      name: parsed.data.name,
+      role: parsed.data.role,
+      dailyGoal: parsed.data.dailyGoal,
+      pinHash,
+      pinLookup,
+      active: true,
+    },
+    select: {
+      id: true,
+      name: true,
+      role: true,
+      active: true,
+      dailyGoal: true,
+      createdAt: true,
+    },
+  });
+
+  // Retorna o PIN gerado apenas uma vez na resposta da criação para o Admin entregar ao colaborador
+  return NextResponse.json(
+    {
+      user: created,
+      generatedPin: uniquePin,
+    },
+    { status: 201 }
+  );
+}
