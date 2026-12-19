@@ -130,6 +130,8 @@ export function AdminPanelView({
 
   const [busyIp, setBusyIp] = useState<string | null>(null);
   const [expiring, setExpiring] = useState(false);
+  const [confirmClearLeadsOpen, setConfirmClearLeadsOpen] = useState(false);
+  const [clearingLeads, setClearingLeads] = useState(false);
 
   const handleCreateUser = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -407,6 +409,29 @@ export function AdminPanelView({
       onNotify("Erro ao executar devolução automática.", "error");
     } finally {
       setExpiring(false);
+    }
+  };
+
+  const handleClearAllLeads = async () => {
+    setClearingLeads(true);
+    try {
+      const res = await fetch("/api/leads", { method: "DELETE" });
+      const data = (await res.json()) as { deletedCount?: number; error?: string };
+      if (!res.ok) {
+        onNotify(data.error || "Não foi possível limpar os leads.", "error");
+        return;
+      }
+      setConfirmClearLeadsOpen(false);
+      onNotify(
+        `${data.deletedCount ?? 0} lead${(data.deletedCount ?? 0) === 1 ? "" : "s"} removido${
+          (data.deletedCount ?? 0) === 1 ? "" : "s"
+        }. Base zerada.`
+      );
+      await onRefreshAll();
+    } catch {
+      onNotify("Erro de conexão ao limpar leads.", "error");
+    } finally {
+      setClearingLeads(false);
     }
   };
 
@@ -730,15 +755,25 @@ export function AdminPanelView({
           >
             <div className="flex flex-wrap items-center justify-between gap-2">
               <h2 className="text-sm font-semibold text-ink">Cadastrar lead manualmente</h2>
-              <button
-                type="button"
-                disabled={expiring}
-                onClick={() => void handleExpireNow()}
-                className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-subtle bg-canvas px-3 text-xs font-medium text-ink-secondary hover:text-ink"
-              >
-                <Clock className="h-3.5 w-3.5 text-amber-brand" />
-                {expiring ? "Verificando…" : "Devolver expirados (24h)"}
-              </button>
+              <div className="flex flex-wrap items-center gap-1.5">
+                <button
+                  type="button"
+                  disabled={expiring}
+                  onClick={() => void handleExpireNow()}
+                  className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-subtle bg-canvas px-3 text-xs font-medium text-ink-secondary hover:text-ink"
+                >
+                  <Clock className="h-3.5 w-3.5 text-amber-brand" />
+                  {expiring ? "Verificando…" : "Devolver expirados (24h)"}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setConfirmClearLeadsOpen(true)}
+                  className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-danger-brand/40 bg-danger-brand/10 px-3 text-xs font-semibold text-danger-brand transition-colors hover:bg-danger-brand hover:text-white"
+                >
+                  <Trash2 className="h-3.5 w-3.5" />
+                  Limpar todos os leads
+                </button>
+              </div>
             </div>
 
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
@@ -1314,6 +1349,52 @@ export function AdminPanelView({
               >
                 <Trash2 className="h-3.5 w-3.5" />
                 {deletingUser ? "Excluindo…" : "Confirmar exclusão"}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+      {confirmClearLeadsOpen && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-xs"
+          onClick={() => !clearingLeads && setConfirmClearLeadsOpen(false)}
+        >
+          <div
+            className="wow-panel w-full max-w-md space-y-4 rounded-2xl border border-danger-brand/40 bg-surface p-5"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-start gap-3">
+              <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-danger-brand/15 text-danger-brand">
+                <Trash2 className="h-5 w-5" />
+              </span>
+              <div>
+                <h3 className="font-display text-base font-bold text-ink">
+                  Limpar todos os leads?
+                </h3>
+                <p className="mt-1 text-xs leading-relaxed text-ink-secondary">
+                  Esta ação remove permanentemente <strong className="text-ink">todos os leads</strong>{" "}
+                  cadastrados na base (livres, em atendimento, contatados e histórico). Essa operação não pode ser desfeita.
+                </p>
+              </div>
+            </div>
+
+            <div className="flex items-center justify-end gap-2 pt-1">
+              <button
+                type="button"
+                disabled={clearingLeads}
+                onClick={() => setConfirmClearLeadsOpen(false)}
+                className="h-10 rounded-lg border border-subtle bg-canvas px-4 text-xs font-medium text-ink-secondary hover:text-ink disabled:opacity-50"
+              >
+                Cancelar
+              </button>
+              <button
+                type="button"
+                disabled={clearingLeads}
+                onClick={() => void handleClearAllLeads()}
+                className="inline-flex h-10 items-center gap-1.5 rounded-lg bg-danger-brand px-4 text-xs font-semibold text-white hover:opacity-90 disabled:opacity-50"
+              >
+                <Trash2 className="h-3.5 w-3.5" />
+                {clearingLeads ? "Limpando…" : "Sim, limpar tudo"}
               </button>
             </div>
           </div>

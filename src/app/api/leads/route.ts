@@ -335,3 +335,18 @@ export async function POST(request: NextRequest) {
     { status: 201 }
   );
 }
+
+export async function DELETE(request: NextRequest) {
+  if (!validateSameOrigin(request)) {
+    return NextResponse.json({ error: "Origem inválida." }, { status: 403 });
+  }
+
+  const auth = await requireAdmin();
+  if (auth.error) return auth.error;
+
+  const result = await prisma.lead.deleteMany({});
+  return NextResponse.json({
+    ok: true,
+    deletedCount: result.count,
+  });
+}
