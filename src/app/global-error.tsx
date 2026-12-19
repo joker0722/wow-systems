@@ -24,10 +24,10 @@ export default function GlobalErrorPage({
               title="Voltar para a página inicial"
               className="inline-flex items-center gap-3 rounded-xl transition-opacity hover:opacity-90"
             >
-              <span className="flex h-10 w-10 items-center justify-center overflow-hidden rounded-xl border border-strong/40 bg-logo-plate p-1">
+              <span className="flex h-10 w-10 items-center justify-center overflow-hidden rounded-xl border border-strong/50 bg-elevated p-1.5">
                 {/* eslint-disable-next-line @next/next/no-img-element */}
                 <img
-                  src="/brand/wow-logo.png"
+                  src="/brand/wow-logo-dark.png"
                   alt="WOW Systems"
                   width={32}
                   height={32}

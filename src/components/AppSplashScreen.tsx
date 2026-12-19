@@ -57,13 +57,19 @@ export function AppSplashScreen() {
           className="wow-splash-glow pointer-events-none absolute -inset-8 rounded-full bg-crimson/20 blur-2xl"
         />
 
-        {/* Cartão da logo */}
+        {/* Cartão da logo (alterna automaticamente entre tema claro e escuro) */}
         <div className="relative flex h-20 w-20 items-center justify-center rounded-2xl border border-subtle bg-surface shadow-2xl sm:h-24 sm:w-24 sm:rounded-3xl">
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img
             src="/brand/wow-logo.png"
             alt="WOW Systems"
-            className="h-12 w-12 object-contain sm:h-14 sm:w-14"
+            className="block h-12 w-12 object-contain dark:hidden sm:h-14 sm:w-14"
+          />
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img
+            src="/brand/wow-logo-dark.png"
+            alt="WOW Systems"
+            className="hidden h-12 w-12 object-contain dark:block sm:h-14 sm:w-14"
           />
         </div>
 

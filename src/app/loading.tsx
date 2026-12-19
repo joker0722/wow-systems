@@ -19,7 +19,13 @@ export default function AppLoading() {
           <img
             src="/brand/wow-logo.png"
             alt="WOW Systems"
-            className="h-12 w-12 object-contain sm:h-14 sm:w-14"
+            className="block h-12 w-12 object-contain dark:hidden sm:h-14 sm:w-14"
+          />
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img
+            src="/brand/wow-logo-dark.png"
+            alt="WOW Systems"
+            className="hidden h-12 w-12 object-contain dark:block sm:h-14 sm:w-14"
           />
         </div>
 

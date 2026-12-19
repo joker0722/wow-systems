@@ -16,14 +16,24 @@ export function BrandLogo({
 }: BrandLogoProps) {
   const inner = (
     <span className="flex items-center gap-3 select-none">
-      <span className="flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-xl border border-transparent bg-logo-plate p-1 dark:border-strong/40">
+      <span className="flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-xl border border-subtle bg-surface p-1.5 dark:border-strong/50 dark:bg-elevated">
+        {/* Tema claro: logo escura */}
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img
           src="/brand/wow-logo.png"
           alt="WOW Systems"
           width={34}
           height={34}
-          className="h-full w-full object-contain"
+          className="block h-full w-full object-contain dark:hidden"
+        />
+        {/* Tema escuro: logo branca */}
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img
+          src="/brand/wow-logo-dark.png"
+          alt="WOW Systems"
+          width={34}
+          height={34}
+          className="hidden h-full w-full object-contain dark:block"
         />
       </span>
       {!compact && (
