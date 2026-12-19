@@ -10,6 +10,7 @@ import {
   Clock,
   Copy,
   ExternalLink,
+  FileCheck2,
   Globe,
   History,
   MapPin,
@@ -87,6 +88,11 @@ export function LeadDetailDrawer({
   const [timelineOpen, setTimelineOpen] = useState(false);
   const [timelineLoading, setTimelineLoading] = useState(false);
   const [activities, setActivities] = useState<LeadActivityItem[]>([]);
+  const [proposalOpen, setProposalOpen] = useState(false);
+  const [proposalPrice, setProposalPrice] = useState("990");
+  const [proposalDays, setProposalDays] = useState("7");
+  const [proposalPhone, setProposalPhone] = useState("");
+  const [createdProposalUrl, setCreatedProposalUrl] = useState<string | null>(null);
   const lastInitializedLeadIdRef = useRef<string | null>(null);
   const lastTimeZoneRef = useRef<string>(timeZone);
 
@@ -174,6 +180,8 @@ export function LeadDetailDrawer({
     setSelectedLossReason(lead.lossReason || "SEM_ORCAMENTO");
     setTimelineOpen(false);
     setActivities([]);
+    setProposalOpen(false);
+    setCreatedProposalUrl(null);
 
     if (lead.nextFollowUpAt) {
       const d = new Date(lead.nextFollowUpAt);
@@ -482,6 +490,49 @@ export function LeadDetailDrawer({
       await onRefresh();
     } catch {
       onNotify("Erro de conexão ao salvar retorno.", "error");
+    } finally {
+      setBusyAction(null);
+    }
+  };
+
+  const handleCreateProposal = async () => {
+    const numericPrice = Number(proposalPrice.replace(",", "."));
+    const numericDays = Math.max(1, Math.min(180, Number(proposalDays) || 7));
+    if (!Number.isFinite(numericPrice) || numericPrice <= 0) {
+      onNotify("Informe um valor válido para a proposta.", "error");
+      return;
+    }
+
+    setBusyAction("proposal");
+    try {
+      const res = await fetch("/api/proposals", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          leadId: lead.id,
+          companyName: lead.companyName,
+          niche: lead.niche,
+          title: `Sistema & Site Profissional para ${lead.companyName}`,
+          scopeItems: [
+            `Layout exclusivo e responsivo (celular + computador) focado em ${lead.niche}`,
+            "Botão de WhatsApp integrado para pedidos, orçamentos e atendimento rápido",
+            "Otimização para Google Maps e buscas locais da sua cidade",
+            "Publicação completa e treinamento rápido de uso — sem mensalidade obrigatória",
+          ],
+          price: numericPrice,
+          deliveryDays: numericDays,
+          sellerWhatsApp: proposalPhone.trim() || null,
+        }),
+      });
+      const data = (await res.json()) as { url?: string; error?: string };
+      if (!res.ok || !data.url) {
+        onNotify(data.error || "Não foi possível gerar a proposta.", "error");
+        return;
+      }
+      setCreatedProposalUrl(data.url);
+      onNotify("Link de proposta comercial gerado!");
+    } catch {
+      onNotify("Erro de conexão ao gerar proposta.", "error");
     } finally {
       setBusyAction(null);
     }
@@ -1083,6 +1134,107 @@ export function LeadDetailDrawer({
               <RotateCcw className="h-3.5 w-3.5" />
               Devolver à fila livre
             </button>
+          </div>
+        )}
+
+        {/* Proposta Comercial Compartilhável */}
+        {canManage && !isAvailable && (
+          <div className="py-4">
+            <button
+              type="button"
+              onClick={() => setProposalOpen((v) => !v)}
+              className="flex w-full items-center justify-between rounded-lg border border-subtle bg-canvas px-3 py-2.5 text-xs font-semibold text-ink hover:border-crimson/50"
+            >
+              <span className="inline-flex items-center gap-1.5">
+                <FileCheck2 className="h-3.5 w-3.5 text-emerald-brand" />
+                Gerar proposta comercial (Link)
+              </span>
+              <ChevronDown
+                className={`h-4 w-4 text-ink-muted transition-transform ${
+                  proposalOpen ? "rotate-180" : ""
+                }`}
+              />
+            </button>
+
+            {proposalOpen && (
+              <div className="mt-2.5 space-y-2.5 rounded-xl border border-subtle bg-canvas p-3">
+                <div className="grid grid-cols-2 gap-2">
+                  <div>
+                    <label className="mb-1 block text-[11px] text-ink-muted">Valor (R$)</label>
+                    <input
+                      type="number"
+                      min={1}
+                      value={proposalPrice}
+                      onChange={(e) => setProposalPrice(e.target.value)}
+                      className="h-9 w-full rounded-lg border border-subtle bg-surface px-2.5 font-mono text-base text-ink sm:text-xs"
+                    />
+                  </div>
+                  <div>
+                    <label className="mb-1 block text-[11px] text-ink-muted">Prazo (dias)</label>
+                    <input
+                      type="number"
+                      min={1}
+                      max={180}
+                      value={proposalDays}
+                      onChange={(e) => setProposalDays(e.target.value)}
+                      className="h-9 w-full rounded-lg border border-subtle bg-surface px-2.5 font-mono text-base text-ink sm:text-xs"
+                    />
+                  </div>
+                </div>
+                <div>
+                  <label className="mb-1 block text-[11px] text-ink-muted">
+                    Seu WhatsApp para aceite (opcional)
+                  </label>
+                  <input
+                    type="tel"
+                    value={proposalPhone}
+                    onChange={(e) => setProposalPhone(e.target.value)}
+                    placeholder="Ex: 19999998888"
+                    className="h-9 w-full rounded-lg border border-subtle bg-surface px-2.5 font-mono text-base text-ink placeholder:text-ink-muted sm:text-xs"
+                  />
+                </div>
+                <button
+                  type="button"
+                  disabled={busyAction === "proposal"}
+                  onClick={() => void handleCreateProposal()}
+                  className="h-9 w-full rounded-lg bg-crimson text-xs font-semibold text-on-accent hover:bg-crimson-hover disabled:opacity-50"
+                >
+                  {busyAction === "proposal" ? "Gerando link…" : "Gerar link de proposta"}
+                </button>
+
+                {createdProposalUrl && (
+                  <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-emerald-brand/35 bg-emerald-brand/10 px-3 py-2 text-xs">
+                    <span className="truncate font-mono text-emerald-brand">
+                      {createdProposalUrl}
+                    </span>
+                    <div className="flex items-center gap-2.5">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const fullUrl = `${window.location.origin}${createdProposalUrl}`;
+                          setMessageText(
+                            (prev) => `${prev}\n\nProposta completa: ${fullUrl}`
+                          );
+                          onNotify("Link da proposta inserido na mensagem!");
+                        }}
+                        className="font-semibold text-ink hover:underline"
+                      >
+                        Inserir na msg
+                      </button>
+                      <a
+                        href={createdProposalUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center gap-1 font-semibold text-emerald-brand hover:underline"
+                      >
+                        <ExternalLink className="h-3.5 w-3.5" />
+                        Abrir
+                      </a>
+                    </div>
+                  </div>
+                )}
+              </div>
+            )}
           </div>
         )}
 

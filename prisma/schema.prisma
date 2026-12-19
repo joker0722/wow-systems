@@ -28,6 +28,7 @@ model User {
   loginAttempts  LoginAttempt[]
   sitePreviews   SitePreview[]
   leadActivities LeadActivity[]
+  proposals      Proposal[]
 
   @@index([role, active])
 }
@@ -84,6 +85,7 @@ model Lead {
   sales      Sale[]
   previews   SitePreview[]
   activities LeadActivity[]
+  proposals  Proposal[]
 
   @@index([status, state, city])
   @@index([assignedToId, status])
@@ -174,4 +176,27 @@ model AppSetting {
   key       String   @id
   value     String
   updatedAt DateTime @updatedAt
+}
+
+model Proposal {
+  id             String    @id @default(cuid())
+  slug           String    @unique
+  leadId         String?
+  lead           Lead?     @relation(fields: [leadId], references: [id], onDelete: SetNull)
+  createdById    String?
+  createdBy      User?     @relation(fields: [createdById], references: [id], onDelete: SetNull)
+  companyName    String
+  niche          String
+  title          String
+  scopeItems     String    @default("[]")
+  price          Float
+  deliveryDays   Int       @default(7)
+  paymentTerms   String
+  sellerName     String
+  sellerWhatsApp String?
+  viewsCount     Int       @default(0)
+  acceptedAt     DateTime?
+  createdAt      DateTime  @default(now())
+
+  @@index([leadId, createdAt])
 }
