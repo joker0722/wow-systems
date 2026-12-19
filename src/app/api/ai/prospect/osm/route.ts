@@ -7,11 +7,12 @@ import { validateSameOrigin } from "@/lib/security";
 export const maxDuration = 60;
 
 const osmProspectSchema = z.object({
-  cities: z.array(z.string().trim().min(2).max(80)).min(1).max(4),
+  cities: z.array(z.string().trim().min(2).max(80)).min(1).max(6),
   state: z.string().trim().length(2).transform((s) => s.toUpperCase()),
   niche: z.string().trim().min(2).max(80),
-  count: z.number().int().min(1).max(25).default(20),
+  count: z.number().int().min(1).max(100).default(20),
   onlyWithoutSite: z.boolean().optional().default(false),
+  excludeNames: z.array(z.string().trim().max(140)).max(150).optional().default([]),
 });
 
 export async function POST(request: NextRequest) {
@@ -56,7 +57,13 @@ export async function POST(request: NextRequest) {
     const message =
       err instanceof Error
         ? err.message
-        : "Não foi possível consultar o OpenStreetMap agora. Tente novamente em alguns segundos.";
+        : "Servidores de mapa ocupados no momento.";
+    if (message.includes("429") || message.includes("504")) {
+      return NextResponse.json(
+        { error: message, retryAfterSeconds: 8 },
+        { status: 429 }
+      );
+    }
     return NextResponse.json({ error: message }, { status: 502 });
   }
 }

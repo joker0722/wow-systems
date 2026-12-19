@@ -52,156 +52,18 @@ async function main() {
     console.log(`Usuários já existentes (${existingUsersCount}), preservando equipe atual sem recriar excluídos.`);
   }
 
-  // 2. Leads de exemplo (10 empresas fictícias em Americana, Santa Bárbara d'Oeste e Piracicaba - SP)
-  const existingLeadCount = await prisma.lead.count();
-  if (existingLeadCount === 0) {
-    const seedLeads = [
-      {
-        companyName: "Cantina Bella Massa",
-        niche: "Restaurante",
-        phone: "19991234501",
-        city: "Americana",
-        state: "SP",
-        address: "Rua Fernando Camargo, 412 - Centro, Americana - SP",
-        googleMapsUrl: "https://maps.google.com/?q=Cantina+Bella+Massa+Americana+SP",
-        difficulties: JSON.stringify(["Não possui site", "Sem WhatsApp"]),
-        hasWebsite: false,
-        websiteUrl: null,
-        status: "DISPONIVEL",
-        notes: "Restaurante bem avaliado no Google, mas sem cardápio online nem link de pedidos.",
-      },
-      {
-        companyName: "OdontoPrime Sorrisos",
-        niche: "Clínica Odontológica",
-        phone: "19991234502",
-        city: "Americana",
-        state: "SP",
-        address: "Av. Brasil, 1280 - Jardim São Paulo, Americana - SP",
-        googleMapsUrl: "https://maps.google.com/?q=OdontoPrime+Sorrisos+Americana+SP",
-        difficulties: JSON.stringify(["Site Antigo / Lento", "Sem WhatsApp"]),
-        hasWebsite: true,
-        websiteUrl: "https://odontoprime-exemplo.com.br",
-        status: "DISPONIVEL",
-        notes: "Site não abre bem no celular e formulário de agendamento está quebrado.",
-      },
-      {
-        companyName: "Auto Elétrica Irmãos Costa",
-        niche: "Serviços Automotivos",
-        phone: "19991234503",
-        city: "Santa Bárbara d'Oeste",
-        state: "SP",
-        address: "Av. Santa Bárbara, 890 - Vila Mollon, Santa Bárbara d'Oeste - SP",
-        googleMapsUrl: "https://maps.google.com/?q=Auto+Eletrica+Irmaos+Costa+Santa+Barbara+dOeste+SP",
-        difficulties: JSON.stringify(["Não possui site", "Sem Presença no Google"]),
-        hasWebsite: false,
-        websiteUrl: null,
-        status: "DISPONIVEL",
-        notes: "Oficina tradicional na região com grande movimento, zero presença digital.",
-      },
-      {
-        companyName: "Pizzaria Forno de Pedra SBO",
-        niche: "Restaurante",
-        phone: "19991234504",
-        city: "Santa Bárbara d'Oeste",
-        state: "SP",
-        address: "Rua Dona Margarida, 305 - Centro, Santa Bárbara d'Oeste - SP",
-        googleMapsUrl: "https://maps.google.com/?q=Pizzaria+Forno+de+Pedra+Santa+Barbara+dOeste+SP",
-        difficulties: JSON.stringify(["Site Antigo / Lento"]),
-        hasWebsite: true,
-        websiteUrl: "https://fornodepedra-exemplo.com.br",
-        status: "DISPONIVEL",
-        notes: "Cardápio em PDF pesado, demora mais de 8 segundos para carregar no 4G.",
-      },
-      {
-        companyName: "Clínica Vida & Movimento Fisio",
-        niche: "Clínica de Fisioterapia",
-        phone: "19991234505",
-        city: "Piracicaba",
-        state: "SP",
-        address: "Av. Independência, 1540 - Bairro Alto, Piracicaba - SP",
-        googleMapsUrl: "https://maps.google.com/?q=Clinica+Vida+Movimento+Piracicaba+SP",
-        difficulties: JSON.stringify(["Não possui site"]),
-        hasWebsite: false,
-        websiteUrl: null,
-        status: "DISPONIVEL",
-        notes: "Usa apenas Instagram pessoal, sem página institucional para convênios e Google.",
-      },
-      {
-        companyName: "Barbearia Dom Bigode",
-        niche: "Barbearia & Estética",
-        phone: "19991234506",
-        city: "Piracicaba",
-        state: "SP",
-        address: "Rua Governador Pedro de Toledo, 780 - Centro, Piracicaba - SP",
-        googleMapsUrl: "https://maps.google.com/?q=Barbearia+Dom+Bigode+Piracicaba+SP",
-        difficulties: JSON.stringify(["Não possui site", "Sem WhatsApp"]),
-        hasWebsite: false,
-        websiteUrl: null,
-        status: "DISPONIVEL",
-        notes: "3 cadeiras sempre cheias nos fins de semana, precisa de página rápida com botão de agenda.",
-      },
-      {
-        companyName: "Marmoraria Pedra Nobre",
-        niche: "Serviços Locais",
-        phone: "19991234507",
-        city: "Americana",
-        state: "SP",
-        address: "Av. da Saudade, 215 - Cordenonsi, Americana - SP",
-        googleMapsUrl: "https://maps.google.com/?q=Marmoraria+Pedra+Nobre+Americana+SP",
-        difficulties: JSON.stringify(["Site Antigo / Lento", "Sem WhatsApp"]),
-        hasWebsite: true,
-        websiteUrl: "https://pedranobre-exemplo.com.br",
-        status: "DISPONIVEL",
-        notes: "Site feito em 2016 sem certificado SSL e sem botão flutuante para orçamento.",
-      },
-      {
-        companyName: "PetShop & Banho Patinhas Felizes",
-        niche: "Pet Shop",
-        phone: "19991234508",
-        city: "Santa Bárbara d'Oeste",
-        state: "SP",
-        address: "Rua Graça Martins, 610 - Centro, Santa Bárbara d'Oeste - SP",
-        googleMapsUrl: "https://maps.google.com/?q=PetShop+Patinhas+Felizes+Santa+Barbara+dOeste+SP",
-        difficulties: JSON.stringify(["Não possui site"]),
-        hasWebsite: false,
-        websiteUrl: null,
-        status: "DISPONIVEL",
-        notes: "Atende banho, tosa e táxi dog. Boa oportunidade para landing page de agendamento.",
-      },
-      {
-        companyName: "ClimatizaTech Ar Condicionado",
-        niche: "Serviços Locais",
-        phone: "19991234509",
-        city: "Piracicaba",
-        state: "SP",
-        address: "Av. Carlos Botelho, 922 - São Dimas, Piracicaba - SP",
-        googleMapsUrl: "https://maps.google.com/?q=ClimatizaTech+Piracicaba+SP",
-        difficulties: JSON.stringify(["Site Antigo / Lento", "Sem Presença no Google"]),
-        hasWebsite: true,
-        websiteUrl: "https://climatizatech-exemplo.com.br",
-        status: "DISPONIVEL",
-        notes: "Alta procura no verão, não aparece nas buscas locais por manutenção de ar-condicionado.",
-      },
-      {
-        companyName: "Churrascaria Brasa Viva",
-        niche: "Restaurante",
-        phone: "19991234510",
-        city: "Piracicaba",
-        state: "SP",
-        address: "Av. Armando de Salles Oliveira, 1105 - Centro, Piracicaba - SP",
-        googleMapsUrl: "https://maps.google.com/?q=Churrascaria+Brasa+Viva+Piracicaba+SP",
-        difficulties: JSON.stringify(["Sem WhatsApp", "Site Antigo / Lento"]),
-        hasWebsite: true,
-        websiteUrl: "https://brasaviva-exemplo.com.br",
-        status: "DISPONIVEL",
-        notes: "Alto fluxo de reservas aos domingos, sem botão direto de WhatsApp no topo do site.",
-      },
-    ];
-
-    await prisma.lead.createMany({ data: seedLeads });
-    console.log("10 leads iniciais inseridos.");
+  // 2. Limpeza única da base inicial (remove leads antigos/fictícios uma única vez; preserva todos os leads novos cadastrados depois)
+  const wipedFlag = await prisma.appSetting.findUnique({
+    where: { key: "INITIAL_LEADS_WIPED_V1" },
+  });
+  if (!wipedFlag) {
+    const deleted = await prisma.lead.deleteMany({});
+    await prisma.appSetting.create({
+      data: { key: "INITIAL_LEADS_WIPED_V1", value: new Date().toISOString() },
+    });
+    console.log(`Limpeza única concluída: ${deleted.count} leads removidos. Base zerada.`);
   } else {
-    console.log(`Leads já existentes (${existingLeadCount}), pulando inserção.`);
+    console.log("Base de leads preservada sem leads fictícios de exemplo.");
   }
 
   // 3. Scripts de vendas padrão (idempotente por título; inclui coleção 2ª Mensagem estilo direto)

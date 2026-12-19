@@ -27,7 +27,7 @@ const candidateSchema = z.object({
 });
 
 const importSchema = z.object({
-  leads: z.array(candidateSchema).min(1).max(25),
+  leads: z.array(candidateSchema).min(1).max(100),
 });
 
 export async function POST(request: NextRequest) {

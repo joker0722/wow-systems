@@ -11,6 +11,16 @@ const OVERPASS_ENDPOINTS = [
   "https://overpass.kumi.systems/api/interpreter",
 ];
 
+const cityBboxCache = new Map<
+  string,
+  { south: number; west: number; north: number; east: number }
+>();
+let lastNominatimCallAt = 0;
+
+function sleepMs(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
 function mapNicheToOsmFilters(niche: string): OsmTagFilter[] {
   const n = niche
     .normalize("NFD")
@@ -102,6 +112,17 @@ async function geocodeCityBbox(
   city: string,
   state: string
 ): Promise<{ south: number; west: number; north: number; east: number } | null> {
+  const cacheKey = `${city.toLowerCase()}|${state.toUpperCase()}`;
+  const cached = cityBboxCache.get(cacheKey);
+  if (cached) return cached;
+
+  // Respeita limite de 1 requisição por segundo do Nominatim (evita erro 429)
+  const elapsed = Date.now() - lastNominatimCallAt;
+  if (elapsed < 1100) {
+    await sleepMs(1100 - elapsed);
+  }
+  lastNominatimCallAt = Date.now();
+
   const url = `https://nominatim.openstreetmap.org/search?city=${encodeURIComponent(
     city
   )}&state=${encodeURIComponent(state)}&country=Brazil&format=jsonv2&limit=1`;
@@ -129,12 +150,14 @@ async function geocodeCityBbox(
   const centerLat = (south + north) / 2;
   const centerLon = (west + east) / 2;
   const maxSpan = 0.28;
-  return {
+  const resolved = {
     south: Math.max(south, centerLat - maxSpan),
     north: Math.min(north, centerLat + maxSpan),
     west: Math.max(west, centerLon - maxSpan),
     east: Math.min(east, centerLon + maxSpan),
   };
+  cityBboxCache.set(cacheKey, resolved);
+  return resolved;
 }
 
 type OverpassElement = {
@@ -177,13 +200,16 @@ export async function searchOsmRealLeads(params: {
   niche: string;
   count: number;
   onlyWithoutSite?: boolean;
+  excludeNames?: string[];
 }): Promise<DiscoveredLeadCandidate[]> {
-  const targetCount = Math.min(25, Math.max(1, params.count));
-  const citiesList = params.cities.slice(0, 4);
+  const targetCount = Math.min(100, Math.max(1, params.count));
+  const citiesList = params.cities.slice(0, 6);
   const filters = mapNicheToOsmFilters(params.niche);
 
   const collected: Array<{ candidate: DiscoveredLeadCandidate; hasPhone: boolean }> = [];
-  const seen = new Set<string>();
+  const seen = new Set<string>(
+    (params.excludeNames ?? []).map((n) => n.trim().toLowerCase())
+  );
 
   for (const city of citiesList) {
     const bbox = await geocodeCityBbox(city, params.state);
@@ -197,13 +223,14 @@ export async function searchOsmRealLeads(params: {
       )
       .join("");
 
-    const query = `[out:json][timeout:18];(${clauses});out center tags 80;`;
+    const query = `[out:json][timeout:18];(${clauses});out center tags 220;`;
     const elements = await runOverpassQuery(query);
 
     for (const el of elements) {
       const tags = el.tags ?? {};
       const companyName = tags.name?.trim();
       if (!companyName || companyName.length < 2) continue;
+      if (seen.has(companyName.toLowerCase())) continue;
 
       const rawWebsite = tags.website || tags["contact:website"] || tags.url || "";
       const websiteUrl =

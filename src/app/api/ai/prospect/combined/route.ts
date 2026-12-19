@@ -15,6 +15,7 @@ const combinedSchema = z.object({
   count: z.number().int().min(1).max(25).default(20),
   criteria: z.string().trim().max(300).optional(),
   onlyWithoutSite: z.boolean().optional().default(false),
+  excludeNames: z.array(z.string().trim().max(140)).max(150).optional().default([]),
 });
 
 function normalizeNameKey(companyName: string, city: string): string {
@@ -38,7 +39,10 @@ export async function POST(request: NextRequest) {
   const limit = checkUserAiRateLimit(auth.user.id);
   if (!limit.allowed) {
     return NextResponse.json(
-      { error: `Limite de requisições atingido. Aguarde ${limit.retryAfterSeconds}s.` },
+      {
+        error: `Cooldown de proteção ativo. Retomando em ${limit.retryAfterSeconds}s.`,
+        retryAfterSeconds: limit.retryAfterSeconds,
+      },
       { status: 429 }
     );
   }
@@ -58,26 +62,33 @@ export async function POST(request: NextRequest) {
     );
   }
 
-  const { state, cities, niche, count, criteria, onlyWithoutSite } = parsed.data;
+  const { state, cities, niche, count, criteria, onlyWithoutSite, excludeNames } = parsed.data;
   const perSourceTarget = Math.min(25, Math.max(8, Math.ceil(count * 0.7)));
+  const excludeHint =
+    excludeNames.length > 0
+      ? ` NÃO repita nenhuma destas empresas já listadas: ${excludeNames.slice(-30).join(", ")}.`
+      : "";
 
   // Executa OpenStreetMap (Mapa Real) e Gemini IA em paralelo
   const [osmRes, geminiRes] = await Promise.allSettled([
     searchOsmRealLeads({
       state,
-      cities: cities.slice(0, 4),
+      cities: cities.slice(0, 6),
       niche,
       count: perSourceTarget,
       onlyWithoutSite,
+      excludeNames,
     }),
     prospectLeadsWithGemini({
       state,
       cities,
       niche,
       count: perSourceTarget,
-      criteria: onlyWithoutSite
-        ? `${criteria ? `${criteria}. ` : ""}Priorizar empresas sem site próprio.`
-        : criteria,
+      criteria: `${
+        onlyWithoutSite
+          ? `${criteria ? `${criteria}. ` : ""}Priorizar empresas sem site próprio.`
+          : criteria || ""
+      }${excludeHint}`.trim() || undefined,
     }),
   ]);
 
@@ -88,19 +99,27 @@ export async function POST(request: NextRequest) {
     : geminiRaw;
 
   const merged: Array<{ item: DiscoveredLeadCandidate; source: "osm" | "gemini"; hasPhone: boolean }> = [];
-  const seenNames = new Set<string>();
+  const seenNames = new Set<string>(
+    excludeNames.map((n) => n.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]/g, ""))
+  );
   const seenPhones = new Set<string>();
 
   const pushUnique = (list: DiscoveredLeadCandidate[], source: "osm" | "gemini") => {
     for (const item of list) {
       const nameKey = normalizeNameKey(item.companyName, item.city);
+      const pureNameKey = item.companyName
+        .normalize("NFD")
+        .replace(/[\u0300-\u036f]/g, "")
+        .toLowerCase()
+        .replace(/[^a-z0-9]/g, "");
       const digits = normalizePhoneDigits(item.phone);
       const phoneKey = digits.length >= 8 && !/^0+$/.test(digits) ? digits.slice(-10) : null;
 
-      if (seenNames.has(nameKey)) continue;
+      if (seenNames.has(nameKey) || seenNames.has(pureNameKey)) continue;
       if (phoneKey && seenPhones.has(phoneKey)) continue;
 
       seenNames.add(nameKey);
+      seenNames.add(pureNameKey);
       if (phoneKey) seenPhones.add(phoneKey);
       merged.push({ item, source, hasPhone: Boolean(phoneKey) });
     }

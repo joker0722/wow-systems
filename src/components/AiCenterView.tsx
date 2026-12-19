@@ -5,6 +5,7 @@ import {
   AlertTriangle,
   Check,
   ChevronDown,
+  Clock,
   Copy,
   Download,
   ExternalLink,
@@ -107,6 +108,16 @@ export function AiCenterView({
   >("combined");
   const [onlyWithoutSite, setOnlyWithoutSite] = useState(false);
   const [searching, setSearching] = useState(false);
+  const [batchProgress, setBatchProgress] = useState<{
+    collected: number;
+    target: number;
+    currentBatch: number;
+    totalBatches: number;
+    cooldownSeconds: number;
+    estimatedTotalSeconds: number;
+    phaseLabel: string;
+  } | null>(null);
+  const cancelSearchRef = useRef(false);
   const [candidates, setCandidates] = useState<DiscoveredLeadCandidate[]>([]);
   const [selectedIndices, setSelectedIndices] = useState<number[]>([]);
   const [importing, setImporting] = useState(false);
@@ -194,6 +205,29 @@ export function AiCenterView({
   const activeModeMeta =
     COPILOT_MODES.find((m) => m.id === copilotMode) ?? COPILOT_MODES[0];
 
+  const waitCooldown = async (
+    seconds: number,
+    meta: {
+      collected: number;
+      target: number;
+      currentBatch: number;
+      totalBatches: number;
+      estimatedTotalSeconds: number;
+      phaseLabel: string;
+    }
+  ): Promise<boolean> => {
+    for (let s = Math.max(1, Math.ceil(seconds)); s > 0; s--) {
+      if (cancelSearchRef.current) return false;
+      setBatchProgress({
+        ...meta,
+        cooldownSeconds: s,
+        estimatedTotalSeconds: Math.max(s, meta.estimatedTotalSeconds - (Math.ceil(seconds) - s)),
+      });
+      await new Promise((resolve) => setTimeout(resolve, 1000));
+    }
+    return !cancelSearchRef.current;
+  };
+
   const handleSearchLeads = async (e: React.FormEvent) => {
     e.preventDefault();
     if (selectedCities.length === 0) {
@@ -203,94 +237,189 @@ export function AiCenterView({
     }
     setCityPickerOpen(false);
     setSearching(true);
+    cancelSearchRef.current = false;
     setCandidates([]);
     setSelectedIndices([]);
+
+    const batchSize = 20;
+    const totalBatches = Math.max(1, Math.ceil(count / batchSize));
+    const pacingSecondsPerBatch = prospectSource === "osm" ? 3 : 5;
+    const avgBatchDuration = prospectSource === "osm" ? 5 : 9;
+
+    const collected: DiscoveredLeadCandidate[] = [];
+    const seenKeys = new Set<string>();
+    let totalOsm = 0;
+    let totalGemini = 0;
+    let emptyRounds = 0;
+
+    const endpoint =
+      prospectSource === "combined"
+        ? "/api/ai/prospect/combined"
+        : prospectSource === "osm"
+          ? "/api/ai/prospect/osm"
+          : prospectSource === "places"
+            ? "/api/ai/prospect/places"
+            : "/api/ai/prospect";
+
     try {
-      const endpoint =
-        prospectSource === "combined"
-          ? "/api/ai/prospect/combined"
-          : prospectSource === "osm"
-            ? "/api/ai/prospect/osm"
-            : prospectSource === "places"
-              ? "/api/ai/prospect/places"
-              : "/api/ai/prospect";
-      const payload =
-        prospectSource === "combined"
-          ? {
-              state: stateUf,
-              cities: selectedCities,
-              niche,
-              count,
-              criteria: criteria.trim() || undefined,
-              onlyWithoutSite,
-            }
-          : prospectSource === "osm"
+      let batchIndex = 0;
+      while (collected.length < count && batchIndex < totalBatches + 2) {
+        if (cancelSearchRef.current) break;
+
+        const remaining = count - collected.length;
+        const thisBatchCount = Math.min(batchSize, remaining);
+        const batchesLeft = Math.max(1, Math.ceil(remaining / batchSize));
+        const estimatedRemaining =
+          batchesLeft * avgBatchDuration + Math.max(0, batchesLeft - 1) * pacingSecondsPerBatch;
+
+        setBatchProgress({
+          collected: collected.length,
+          target: count,
+          currentBatch: Math.min(batchIndex + 1, totalBatches),
+          totalBatches,
+          cooldownSeconds: 0,
+          estimatedTotalSeconds: estimatedRemaining,
+          phaseLabel:
+            totalBatches > 1
+              ? `Buscando lote ${Math.min(batchIndex + 1, totalBatches)} de ${totalBatches}…`
+              : "Buscando empresas na região…",
+        });
+
+        const excludeNames = collected.map((c) => c.companyName).slice(-140);
+        const payload =
+          prospectSource === "combined"
             ? {
                 state: stateUf,
-                cities: selectedCities.slice(0, 4),
+                cities: selectedCities,
                 niche,
-                count,
+                count: thisBatchCount,
+                criteria: criteria.trim() || undefined,
                 onlyWithoutSite,
+                excludeNames,
               }
-            : prospectSource === "places"
+            : prospectSource === "osm"
               ? {
                   state: stateUf,
                   cities: selectedCities.slice(0, 6),
                   niche,
-                  count,
+                  count: thisBatchCount,
                   onlyWithoutSite,
+                  excludeNames,
                 }
-              : {
-                  state: stateUf,
-                  cities: selectedCities,
-                  niche,
-                  count,
-                  criteria: criteria.trim() || undefined,
-                };
+              : prospectSource === "places"
+                ? {
+                    state: stateUf,
+                    cities: selectedCities.slice(0, 6),
+                    niche,
+                    count: thisBatchCount,
+                    onlyWithoutSite,
+                  }
+                : {
+                    state: stateUf,
+                    cities: selectedCities,
+                    niche,
+                    count: thisBatchCount,
+                    criteria: criteria.trim() || undefined,
+                    excludeNames,
+                  };
 
-      const res = await fetch(endpoint, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(payload),
-      });
-      const data = (await res.json()) as {
-        candidates?: DiscoveredLeadCandidate[];
-        stats?: { osmCount: number; geminiCount: number; total: number };
-        error?: string;
-      };
-      if (!res.ok || !data.candidates) {
-        onNotify(
-          data.error ||
-            (prospectSource === "osm"
-              ? "Não foi possível buscar no Mapa Real."
-              : prospectSource === "places"
-                ? "Não foi possível consultar a Google Places API."
-                : "Não foi possível concluir a busca de leads."),
-          "error"
-        );
-        return;
+        const res = await fetch(endpoint, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(payload),
+        });
+        const data = (await res.json()) as {
+          candidates?: DiscoveredLeadCandidate[];
+          stats?: { osmCount: number; geminiCount: number; total: number };
+          retryAfterSeconds?: number;
+          error?: string;
+        };
+
+        // Em vez de exibir erro 429, entra em cooldown visual automático e retoma sozinho
+        if (res.status === 429) {
+          const waitSecs = Math.min(45, Math.max(4, Number(data.retryAfterSeconds) || 10));
+          const okToContinue = await waitCooldown(waitSecs, {
+            collected: collected.length,
+            target: count,
+            currentBatch: Math.min(batchIndex + 1, totalBatches),
+            totalBatches,
+            estimatedTotalSeconds: estimatedRemaining + waitSecs,
+            phaseLabel: "Cooldown automático para evitar limite — retomando busca sozinho…",
+          });
+          if (!okToContinue) break;
+          continue;
+        }
+
+        if (!res.ok || !data.candidates) {
+          if (collected.length > 0) {
+            break;
+          }
+          onNotify(data.error || "Não foi possível concluir a busca de leads.", "error");
+          return;
+        }
+
+        let addedInBatch = 0;
+        for (const item of data.candidates) {
+          const key = `${item.companyName.toLowerCase()}|${item.city.toLowerCase()}`;
+          if (seenKeys.has(key)) continue;
+          seenKeys.add(key);
+          collected.push(item);
+          addedInBatch++;
+          if (collected.length >= count) break;
+        }
+
+        if (data.stats) {
+          totalOsm += data.stats.osmCount;
+          totalGemini += data.stats.geminiCount;
+        }
+
+        // Atualiza lista ao vivo conforme cada lote chega
+        setCandidates([...collected]);
+        setSelectedIndices(collected.map((_, idx) => idx));
+
+        if (addedInBatch === 0) {
+          emptyRounds++;
+          if (emptyRounds >= 2) break;
+        } else {
+          emptyRounds = 0;
+        }
+
+        batchIndex++;
+
+        // Cooldown gentil entre lotes para nunca bater 429
+        if (collected.length < count && batchIndex < totalBatches + 2 && !cancelSearchRef.current) {
+          const nextBatchesLeft = Math.max(1, Math.ceil((count - collected.length) / batchSize));
+          const ok = await waitCooldown(pacingSecondsPerBatch, {
+            collected: collected.length,
+            target: count,
+            currentBatch: Math.min(batchIndex, totalBatches),
+            totalBatches,
+            estimatedTotalSeconds:
+              nextBatchesLeft * avgBatchDuration + nextBatchesLeft * pacingSecondsPerBatch,
+            phaseLabel: `Lote concluído (${collected.length}/${count}). Pausa segura antes do próximo lote…`,
+          });
+          if (!ok) break;
+        }
       }
-      setCandidates(data.candidates);
-      setSelectedIndices(data.candidates.map((_, idx) => idx));
-      if (prospectSource === "combined" && data.stats) {
-        onNotify(
-          `${data.candidates.length} empresas encontradas (${data.stats.osmCount} Mapa Real + ${data.stats.geminiCount} Gemini IA).`
-        );
-      } else {
-        onNotify(
-          `${data.candidates.length} empresas encontradas via ${
-            prospectSource === "osm"
-              ? "Mapa Real"
-              : prospectSource === "places"
-                ? "Google Places"
-                : "Gemini IA"
-          }.`
-        );
+
+      if (collected.length > 0) {
+        if (prospectSource === "combined" && (totalOsm > 0 || totalGemini > 0)) {
+          onNotify(
+            `${collected.length} empresas encontradas (${totalOsm} Mapa Real + ${totalGemini} Gemini IA).`
+          );
+        } else {
+          onNotify(`${collected.length} empresas encontradas e prontas para importar.`);
+        }
       }
     } catch {
-      onNotify("Erro de conexão ao buscar novos leads.", "error");
+      if (collected.length > 0) {
+        onNotify(`${collected.length} empresas coletadas antes da pausa de conexão.`);
+      } else {
+        onNotify("Erro de conexão ao buscar novos leads.", "error");
+      }
     } finally {
       setSearching(false);
+      setBatchProgress(null);
     }
   };
 
@@ -686,11 +815,11 @@ export function AiCenterView({
                   onChange={(e) => setCount(Number(e.target.value))}
                   className="h-11 w-full rounded-lg border border-subtle bg-canvas px-3 font-mono text-base text-ink focus:border-crimson sm:h-10 sm:text-xs"
                 >
-                  <option value={8}>8 empresas</option>
-                  <option value={12}>12 empresas</option>
-                  <option value={15}>15 empresas</option>
-                  <option value={20}>20 empresas (Padrão)</option>
-                  <option value={25}>25 empresas</option>
+                  {[10, 20, 30, 40, 50, 60, 70, 80, 90, 100].map((qty) => (
+                    <option key={qty} value={qty}>
+                      {qty} empresas{qty === 20 ? " (Padrão)" : ""}
+                    </option>
+                  ))}
                 </select>
               </div>
             </div>
@@ -753,6 +882,67 @@ export function AiCenterView({
               </button>
             </div>
           </form>
+
+          {/* Painel de Cooldown & Progresso ao vivo para buscas em lote (10 a 100 empresas) */}
+          {searching && batchProgress && (
+            <div className="space-y-3 rounded-2xl border border-crimson/35 bg-surface p-4 sm:p-5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  <Clock className="h-4 w-4 animate-pulse text-crimson" />
+                  <span className="text-xs font-semibold text-ink">
+                    {batchProgress.phaseLabel}
+                  </span>
+                </div>
+                <span className="font-mono text-xs font-bold text-ink tabular-nums">
+                  {batchProgress.collected} / {batchProgress.target} empresas
+                </span>
+              </div>
+
+              <div className="h-2 w-full overflow-hidden rounded-full bg-elevated">
+                <div
+                  className="h-full rounded-full bg-crimson transition-all duration-300"
+                  style={{
+                    width: `${Math.min(
+                      100,
+                      Math.max(
+                        6,
+                        Math.round((batchProgress.collected / batchProgress.target) * 100)
+                      )
+                    )}%`,
+                  }}
+                />
+              </div>
+
+              <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-ink-secondary">
+                <div className="flex flex-wrap items-center gap-3 font-mono text-[11px] tabular-nums">
+                  {batchProgress.cooldownSeconds > 0 ? (
+                    <span className="rounded-md bg-amber-brand/15 px-2 py-0.5 font-semibold text-amber-brand">
+                      Cooldown: {batchProgress.cooldownSeconds}s
+                    </span>
+                  ) : (
+                    <span>
+                      Lote {batchProgress.currentBatch}/{batchProgress.totalBatches}
+                    </span>
+                  )}
+                  <span className="text-ink-muted">
+                    Tempo restante estimado: ~{batchProgress.estimatedTotalSeconds}s
+                  </span>
+                </div>
+
+                {batchProgress.collected > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      cancelSearchRef.current = true;
+                    }}
+                    className="rounded-lg border border-subtle bg-canvas px-3 py-1.5 text-xs font-semibold text-ink hover:border-crimson/50 hover:text-crimson"
+                  >
+                    Parar e usar os {batchProgress.collected} encontrados
+                  </button>
+                )}
+              </div>
+            </div>
+          )}
 
           {/* Resultados encontrados pela IA */}
           {candidates.length > 0 && (

@@ -18,6 +18,7 @@ const prospectSchema = z
     niche: z.string().trim().min(2, "Informe o nicho.").max(80),
     count: z.number().int().min(1).max(25).default(20),
     criteria: z.string().trim().max(300).optional(),
+    excludeNames: z.array(z.string().trim().max(140)).max(150).optional().default([]),
   })
   .refine((data) => Boolean(data.city || (data.cities && data.cities.length > 0)), {
     message: "Selecione pelo menos uma cidade.",
@@ -34,7 +35,10 @@ export async function POST(request: NextRequest) {
   const limit = checkUserAiRateLimit(auth.user.id);
   if (!limit.allowed) {
     return NextResponse.json(
-      { error: `Limite de requisições de IA atingido. Aguarde ${limit.retryAfterSeconds}s.` },
+      {
+        error: `Cooldown de proteção ativo. Retomando em ${limit.retryAfterSeconds}s.`,
+        retryAfterSeconds: limit.retryAfterSeconds,
+      },
       { status: 429 }
     );
   }
@@ -55,10 +59,23 @@ export async function POST(request: NextRequest) {
   }
 
   try {
-    const candidates = await prospectLeadsWithGemini(parsed.data);
+    const excludeHint =
+      parsed.data.excludeNames.length > 0
+        ? ` NÃO repita nenhuma destas empresas já listadas: ${parsed.data.excludeNames.slice(-30).join(", ")}.`
+        : "";
+    const candidates = await prospectLeadsWithGemini({
+      ...parsed.data,
+      criteria: `${parsed.data.criteria || ""}${excludeHint}`.trim() || undefined,
+    });
     return NextResponse.json({ candidates });
   } catch (err) {
     const msg = err instanceof Error ? err.message : "Erro ao consultar Gemini AI.";
+    if (msg.includes("429") || /quota|rate|limit/i.test(msg)) {
+      return NextResponse.json(
+        { error: msg, retryAfterSeconds: 12 },
+        { status: 429 }
+      );
+    }
     return NextResponse.json({ error: msg }, { status: 502 });
   }
 }
