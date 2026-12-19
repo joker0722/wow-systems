@@ -146,9 +146,49 @@ export function parseCsvRows(csvText: string): string[][] {
   return rows;
 }
 
+export function normalizeDedupePhone(phone: string): string | null {
+  const digits = normalizePhoneDigits(phone);
+  if (digits.length < 8 || /^0+$/.test(digits)) return null;
+  // Remove código do país 55 para comparar DDD + número de forma uniforme
+  const local = digits.startsWith("55") && digits.length >= 12 ? digits.slice(2) : digits;
+  return local.slice(-11);
+}
+
+export function normalizeDedupeCompanyKey(
+  companyName: string,
+  city: string,
+  state: string
+): string {
+  const norm = (s: string) =>
+    s
+      .normalize("NFD")
+      .replace(/[\u0300-\u036f]/g, "")
+      .toLowerCase()
+      .replace(/[^a-z0-9]/g, "");
+  return `${norm(companyName)}|${norm(city)}|${norm(state)}`;
+}
+
+export async function getExistingLeadDedupeSets(): Promise<{
+  phones: Set<string>;
+  companies: Set<string>;
+}> {
+  const existing = await prisma.lead.findMany({
+    select: { phone: true, companyName: true, city: true, state: true },
+  });
+  const phones = new Set<string>();
+  const companies = new Set<string>();
+  for (const row of existing) {
+    const p = normalizeDedupePhone(row.phone);
+    if (p) phones.add(p);
+    companies.add(normalizeDedupeCompanyKey(row.companyName, row.city, row.state));
+  }
+  return { phones, companies };
+}
+
 export async function importLeadsFromCsv(csvContent: string): Promise<{
   imported: number;
   skipped: number;
+  skippedDuplicates: number;
   errors: string[];
 }> {
   const rows = parseCsvRows(csvContent);
@@ -156,6 +196,7 @@ export async function importLeadsFromCsv(csvContent: string): Promise<{
     return {
       imported: 0,
       skipped: 0,
+      skippedDuplicates: 0,
       errors: ["CSV vazio ou sem linhas de dados além do cabeçalho."],
     };
   }
@@ -192,15 +233,18 @@ export async function importLeadsFromCsv(csvContent: string): Promise<{
     return {
       imported: 0,
       skipped: 0,
+      skippedDuplicates: 0,
       errors: [
         "Cabeçalho inválido. Inclua ao menos as colunas: empresa, telefone, cidade (opcionais: nicho, estado, endereco, googleMapsUrl, dificuldades, websiteUrl, notes).",
       ],
     };
   }
 
+  const dedupe = await getExistingLeadDedupeSets();
   const dataRows = rows.slice(1, MAX_ROWS + 1);
   let imported = 0;
   let skipped = 0;
+  let skippedDuplicates = 0;
   const errors: string[] = [];
 
   for (let i = 0; i < dataRows.length; i++) {
@@ -217,6 +261,14 @@ export async function importLeadsFromCsv(csvContent: string): Promise<{
     if (!companyName || phone.length < 8 || !city) {
       skipped++;
       errors.push(`Linha ${lineNo}: empresa, telefone válido ou cidade ausente.`);
+      continue;
+    }
+
+    const dedupePhone = normalizeDedupePhone(phone);
+    const dedupeCompany = normalizeDedupeCompanyKey(companyName, city, state);
+    if ((dedupePhone && dedupe.phones.has(dedupePhone)) || dedupe.companies.has(dedupeCompany)) {
+      skipped++;
+      skippedDuplicates++;
       continue;
     }
 
@@ -256,8 +308,10 @@ export async function importLeadsFromCsv(csvContent: string): Promise<{
         status: "DISPONIVEL",
       },
     });
+    if (dedupePhone) dedupe.phones.add(dedupePhone);
+    dedupe.companies.add(dedupeCompany);
     imported++;
   }
 
-  return { imported, skipped, errors };
+  return { imported, skipped, skippedDuplicates, errors };
 }

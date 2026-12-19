@@ -7,6 +7,11 @@ import {
   sanitizeOptionalUrl,
   validateSameOrigin,
 } from "@/lib/security";
+import {
+  getExistingLeadDedupeSets,
+  normalizeDedupeCompanyKey,
+  normalizeDedupePhone,
+} from "@/services/prospecting";
 
 const candidateSchema = z.object({
   companyName: z.string().trim().min(2).max(140),
@@ -48,9 +53,20 @@ export async function POST(request: NextRequest) {
     );
   }
 
+  const dedupe = await getExistingLeadDedupeSets();
   let imported = 0;
+  let skippedDuplicates = 0;
+
   for (const item of parsed.data.leads) {
     const phone = normalizePhoneDigits(item.phone) || "0000000000";
+    const dedupePhone = normalizeDedupePhone(phone);
+    const dedupeCompany = normalizeDedupeCompanyKey(item.companyName, item.city, item.state);
+
+    if ((dedupePhone && dedupe.phones.has(dedupePhone)) || dedupe.companies.has(dedupeCompany)) {
+      skippedDuplicates++;
+      continue;
+    }
+
     const websiteUrl = sanitizeOptionalUrl(item.websiteUrl);
     const googleMapsUrl =
       sanitizeOptionalUrl(item.googleMapsUrl) ??
@@ -74,12 +90,14 @@ export async function POST(request: NextRequest) {
               ? ["Site Antigo / Lento"]
               : ["Não possui site"]
         ),
-        notes: item.notes || "Descoberto via Prospecção IA (Gemini).",
+        notes: item.notes || "Descoberto via Prospecção Inteligente.",
         status: "DISPONIVEL",
       },
     });
+    if (dedupePhone) dedupe.phones.add(dedupePhone);
+    dedupe.companies.add(dedupeCompany);
     imported++;
   }
 
-  return NextResponse.json({ imported }, { status: 201 });
+  return NextResponse.json({ imported, skippedDuplicates }, { status: 201 });
 }

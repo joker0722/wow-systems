@@ -120,11 +120,12 @@ export function AdminPanelView({
   const [importingCsv, setImportingCsv] = useState(false);
   const [csvSummary, setCsvSummary] = useState<string | null>(null);
 
-  // Gemini AI Config
+  // Gemini AI & Google Places Config
   const [geminiKeyInput, setGeminiKeyInput] = useState("");
   const [geminiModel, setGeminiModel] = useState<string>(
     aiStatus?.model || "auto"
   );
+  const [placesKeyInput, setPlacesKeyInput] = useState("");
   const [savingAi, setSavingAi] = useState(false);
 
   const [busyIp, setBusyIp] = useState<string | null>(null);
@@ -332,6 +333,7 @@ export function AdminPanelView({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           ...(geminiKeyInput.trim() ? { apiKey: geminiKeyInput.trim() } : {}),
+          ...(placesKeyInput.trim() ? { googlePlacesApiKey: placesKeyInput.trim() } : {}),
           model: geminiModel,
         }),
       });
@@ -341,7 +343,8 @@ export function AdminPanelView({
         return;
       }
       setGeminiKeyInput("");
-      onNotify("Configuração do Gemini salva com criptografia AES-256.");
+      setPlacesKeyInput("");
+      onNotify("Configurações de IA & Integrações salvas com criptografia AES-256.");
       await onRefreshAll();
     } catch {
       onNotify("Erro de conexão ao salvar chave Gemini.", "error");
@@ -1003,13 +1006,39 @@ export function AdminPanelView({
             </select>
           </div>
 
+          <div className="border-t border-subtle pt-4">
+            <div className="mb-1.5 flex items-center justify-between gap-2">
+              <label className="text-xs font-medium text-ink-secondary">
+                Google Places API Key — Opcional (Empresas reais do Google Maps)
+              </label>
+              <span
+                className={`rounded-md px-2 py-0.5 text-[11px] font-medium ${
+                  aiStatus?.placesConfigured
+                    ? "bg-emerald-brand/15 text-emerald-brand"
+                    : "bg-elevated text-ink-muted"
+                }`}
+              >
+                {aiStatus?.placesConfigured
+                  ? `Ativa (${aiStatus.placesMaskedKey ?? "***"})`
+                  : "Opcional"}
+              </span>
+            </div>
+            <input
+              type="password"
+              value={placesKeyInput}
+              onChange={(e) => setPlacesKeyInput(e.target.value)}
+              placeholder="Cole sua chave Google Cloud Places API (New) — salva criptografada"
+              className="h-11 w-full rounded-lg border border-subtle bg-canvas px-3 font-mono text-base text-ink placeholder:text-ink-muted focus:border-crimson sm:h-10 sm:text-xs"
+            />
+          </div>
+
           <button
             type="submit"
             disabled={savingAi}
             className="inline-flex h-11 items-center justify-center gap-2 rounded-lg bg-crimson px-5 text-xs font-semibold text-ink hover:bg-crimson-hover disabled:opacity-50 sm:h-10"
           >
             <Sparkles className="h-4 w-4" />
-            {savingAi ? "Salvando…" : "Salvar configuração Gemini"}
+            {savingAi ? "Salvando…" : "Salvar configurações"}
           </button>
         </form>
       )}

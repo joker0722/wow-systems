@@ -3,6 +3,7 @@ import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { requireAdmin } from "@/lib/auth";
 import { encryptSettingValue, getGeminiConfig, maskApiKey } from "@/lib/gemini";
+import { getGooglePlacesConfig } from "@/lib/google-places";
 import { validateSameOrigin } from "@/lib/security";
 
 const configSchema = z.object({
@@ -16,6 +17,8 @@ const configSchema = z.object({
     ])
     .optional(),
   clearKey: z.boolean().optional(),
+  googlePlacesApiKey: z.string().trim().max(200).optional(),
+  clearPlacesKey: z.boolean().optional(),
 });
 
 export async function POST(request: NextRequest) {
@@ -62,11 +65,32 @@ export async function POST(request: NextRequest) {
     });
   }
 
-  const updated = await getGeminiConfig();
+  if (parsed.data.clearPlacesKey) {
+    await prisma.appSetting
+      .delete({ where: { key: "GOOGLE_PLACES_API_KEY" } })
+      .catch(() => {});
+  } else if (
+    parsed.data.googlePlacesApiKey &&
+    parsed.data.googlePlacesApiKey.length >= 10
+  ) {
+    const encryptedPlaces = encryptSettingValue(parsed.data.googlePlacesApiKey);
+    await prisma.appSetting.upsert({
+      where: { key: "GOOGLE_PLACES_API_KEY" },
+      update: { value: encryptedPlaces },
+      create: { key: "GOOGLE_PLACES_API_KEY", value: encryptedPlaces },
+    });
+  }
+
+  const [updated, places] = await Promise.all([
+    getGeminiConfig(),
+    getGooglePlacesConfig(),
+  ]);
   return NextResponse.json({
     configured: Boolean(updated.apiKey),
     model: updated.model,
     source: updated.source,
     maskedKey: maskApiKey(updated.apiKey),
+    placesConfigured: Boolean(places.apiKey),
+    placesMaskedKey: places.maskedKey,
   });
 }

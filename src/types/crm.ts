@@ -22,6 +22,8 @@ export type AiConfigStatus = {
   model: string;
   source: "db" | "env" | "none";
   maskedKey: string | null;
+  placesConfigured?: boolean;
+  placesMaskedKey?: string | null;
 };
 
 export type DiscoveredLeadCandidate = {

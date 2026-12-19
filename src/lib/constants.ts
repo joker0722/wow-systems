@@ -292,3 +292,42 @@ export function formatFollowUpShort(iso: string | null | undefined): string {
     minute: "2-digit",
   }).format(d);
 }
+
+export type LeadTemperature = "QUENTE" | "MORNO" | "FRIO";
+
+export function computeLeadScore(lead: {
+  hasWebsite: boolean;
+  difficultiesList: string[];
+  phone?: string | null;
+}): { score: number; tier: LeadTemperature; label: string } {
+  let score = 30;
+  const joined = lead.difficultiesList.join(" ").toLowerCase();
+
+  if (!lead.hasWebsite || joined.includes("não possui site") || joined.includes("sem site")) {
+    score += 35;
+  } else if (joined.includes("antigo") || joined.includes("lento")) {
+    score += 20;
+  }
+
+  if (joined.includes("whatsapp")) {
+    score += 20;
+  }
+  if (
+    joined.includes("google") ||
+    joined.includes("cardápio") ||
+    joined.includes("agendamento") ||
+    joined.includes("delivery")
+  ) {
+    score += 10;
+  }
+
+  const digits = (lead.phone || "").replace(/\D/g, "");
+  if (digits.length >= 10 && !/^0+$/.test(digits)) {
+    score += 10;
+  }
+
+  score = Math.min(100, Math.max(10, score));
+  if (score >= 75) return { score, tier: "QUENTE", label: "Quente" };
+  if (score >= 50) return { score, tier: "MORNO", label: "Morno" };
+  return { score, tier: "FRIO", label: "Frio" };
+}

@@ -102,6 +102,8 @@ export function AiCenterView({
   const [niche, setNiche] = useState("Restaurante");
   const [count, setCount] = useState(20);
   const [criteria, setCriteria] = useState("");
+  const [prospectSource, setProspectSource] = useState<"gemini" | "places">("gemini");
+  const [onlyWithoutSite, setOnlyWithoutSite] = useState(false);
   const [searching, setSearching] = useState(false);
   const [candidates, setCandidates] = useState<DiscoveredLeadCandidate[]>([]);
   const [selectedIndices, setSelectedIndices] = useState<number[]>([]);
@@ -202,30 +204,53 @@ export function AiCenterView({
     setCandidates([]);
     setSelectedIndices([]);
     try {
-      const res = await fetch("/api/ai/prospect", {
+      const endpoint =
+        prospectSource === "places" ? "/api/ai/prospect/places" : "/api/ai/prospect";
+      const payload =
+        prospectSource === "places"
+          ? {
+              state: stateUf,
+              cities: selectedCities.slice(0, 6),
+              niche,
+              count,
+              onlyWithoutSite,
+            }
+          : {
+              state: stateUf,
+              cities: selectedCities,
+              niche,
+              count,
+              criteria: criteria.trim() || undefined,
+            };
+
+      const res = await fetch(endpoint, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          state: stateUf,
-          cities: selectedCities,
-          niche,
-          count,
-          criteria: criteria.trim() || undefined,
-        }),
+        body: JSON.stringify(payload),
       });
       const data = (await res.json()) as {
         candidates?: DiscoveredLeadCandidate[];
         error?: string;
       };
       if (!res.ok || !data.candidates) {
-        onNotify(data.error || "Não foi possível buscar leads com o Gemini.", "error");
+        onNotify(
+          data.error ||
+            (prospectSource === "places"
+              ? "Não foi possível consultar a Google Places API."
+              : "Não foi possível buscar leads com o Gemini."),
+          "error"
+        );
         return;
       }
       setCandidates(data.candidates);
       setSelectedIndices(data.candidates.map((_, idx) => idx));
-      onNotify(`${data.candidates.length} empresas encontradas pelo Gemini.`);
+      onNotify(
+        `${data.candidates.length} empresas encontradas via ${
+          prospectSource === "places" ? "Google Maps Real" : "Gemini IA"
+        }.`
+      );
     } catch {
-      onNotify("Erro de conexão ao consultar o Gemini.", "error");
+      onNotify("Erro de conexão ao buscar novos leads.", "error");
     } finally {
       setSearching(false);
     }
@@ -250,12 +275,22 @@ export function AiCenterView({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ leads: chosen }),
       });
-      const data = (await res.json()) as { imported?: number; error?: string };
+      const data = (await res.json()) as {
+        imported?: number;
+        skippedDuplicates?: number;
+        error?: string;
+      };
       if (!res.ok) {
         onNotify(data.error || "Falha ao importar leads.", "error");
         return;
       }
-      onNotify(`${data.imported ?? chosen.length} leads adicionados à fila livre.`);
+      const importedCount = data.imported ?? chosen.length;
+      const dupCount = data.skippedDuplicates ?? 0;
+      onNotify(
+        dupCount > 0
+          ? `${importedCount} leads importados (${dupCount} duplicado${dupCount > 1 ? "s" : ""} ignorado${dupCount > 1 ? "s" : ""}).`
+          : `${importedCount} leads adicionados à fila livre.`
+      );
       setCandidates([]);
       setSelectedIndices([]);
       await onRefreshLeads();
@@ -384,9 +419,62 @@ export function AiCenterView({
         </button>
       </div>
 
-      {/* MODO 1: BUSCADOR DE LEADS COM GEMINI + GOOGLE SEARCH */}
+      {/* MODO 1: BUSCADOR DE LEADS COM GEMINI OU GOOGLE PLACES REAL */}
       {tab === "prospect" && (
         <div className="space-y-5">
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-subtle bg-surface px-4 py-2.5">
+            <div className="flex items-center gap-1.5">
+              <span className="text-xs font-medium text-ink-secondary">Fonte da busca:</span>
+              <div className="flex items-center gap-1 rounded-lg border border-subtle bg-canvas p-0.5">
+                <button
+                  type="button"
+                  onClick={() => setProspectSource("gemini")}
+                  className={`h-7 rounded-md px-2.5 text-[11px] font-semibold transition-colors ${
+                    prospectSource === "gemini"
+                      ? "bg-crimson text-on-accent"
+                      : "text-ink-secondary hover:text-ink"
+                  }`}
+                >
+                  Gemini IA
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setProspectSource("places")}
+                  className={`h-7 rounded-md px-2.5 text-[11px] font-semibold transition-colors ${
+                    prospectSource === "places"
+                      ? "bg-emerald-brand text-on-accent"
+                      : "text-ink-secondary hover:text-ink"
+                  }`}
+                >
+                  Google Maps Real (Places)
+                </button>
+              </div>
+            </div>
+
+            {prospectSource === "places" && (
+              <div className="flex items-center gap-3">
+                <label className="inline-flex cursor-pointer items-center gap-1.5 text-xs text-ink-secondary">
+                  <input
+                    type="checkbox"
+                    checked={onlyWithoutSite}
+                    onChange={(e) => setOnlyWithoutSite(e.target.checked)}
+                    className="h-3.5 w-3.5 accent-emerald-brand"
+                  />
+                  Somente empresas sem site
+                </label>
+                {!aiStatus?.placesConfigured && user.role === "ADMIN" && (
+                  <button
+                    type="button"
+                    onClick={onGoToAdminAi}
+                    className="text-xs font-semibold text-crimson hover:underline"
+                  >
+                    Configurar chave Places
+                  </button>
+                )}
+              </div>
+            )}
+          </div>
+
           <form
             onSubmit={handleSearchLeads}
             className="wow-panel space-y-4 rounded-2xl border border-subtle bg-surface p-5 sm:p-6"

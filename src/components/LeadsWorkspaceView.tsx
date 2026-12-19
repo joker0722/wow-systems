@@ -1,6 +1,6 @@
 "use client";
 
-import React from "react";
+import React, { useMemo, useState } from "react";
 import {
   AlertTriangle,
   Building2,
@@ -8,6 +8,7 @@ import {
   CheckCircle2,
   Clock,
   DollarSign,
+  Flame,
   Hand,
   MapPin,
   Sparkles,
@@ -16,6 +17,7 @@ import {
   Zap,
 } from "lucide-react";
 import {
+  computeLeadScore,
   formatBRL,
   formatFollowUpShort,
   formatPhoneBR,
@@ -87,34 +89,46 @@ export function LeadsWorkspaceView({
   onOpenAiProspecting,
   onOpenQuickCadence,
 }: LeadsWorkspaceViewProps) {
+  const [sortBy, setSortBy] = useState<"recent" | "score">("recent");
+
   const goalPct =
     kpis.dailyGoal > 0
       ? Math.min(100, Math.round((kpis.contactedTodayCount / kpis.dailyGoal) * 100))
       : 0;
   const remainingToday = Math.max(0, kpis.dailyGoal - kpis.contactedTodayCount);
 
-  const displayedLeads =
-    mode === "mine"
-      ? leads.filter((l) => {
-          if (mineFilter === "follow_ups") {
-            const st = getFollowUpState(l.nextFollowUpAt, l.status);
-            return st === "overdue" || st === "today" || st === "upcoming";
-          }
-          if (mineFilter === "pending_contact") {
-            return l.status === "EM_ATENDIMENTO" && !l.contactedAt;
-          }
-          if (mineFilter === "contacted") {
-            return l.status === "CONTATADO" || Boolean(l.contactedAt && l.status === "EM_ATENDIMENTO");
-          }
-          if (mineFilter === "negotiation") {
-            return l.status === "NEGOCIACAO";
-          }
-          if (mineFilter === "closed_lost") {
-            return l.status === "FECHADO" || l.status === "PERDIDO";
-          }
-          return true;
-        })
-      : leads;
+  const displayedLeads = useMemo(() => {
+    const base =
+      mode === "mine"
+        ? leads.filter((l) => {
+            if (mineFilter === "follow_ups") {
+              const st = getFollowUpState(l.nextFollowUpAt, l.status);
+              return st === "overdue" || st === "today" || st === "upcoming";
+            }
+            if (mineFilter === "pending_contact") {
+              return l.status === "EM_ATENDIMENTO" && !l.contactedAt;
+            }
+            if (mineFilter === "contacted") {
+              return (
+                l.status === "CONTATADO" ||
+                Boolean(l.contactedAt && l.status === "EM_ATENDIMENTO")
+              );
+            }
+            if (mineFilter === "negotiation") {
+              return l.status === "NEGOCIACAO";
+            }
+            if (mineFilter === "closed_lost") {
+              return l.status === "FECHADO" || l.status === "PERDIDO";
+            }
+            return true;
+          })
+        : leads;
+
+    if (sortBy === "score") {
+      return [...base].sort((a, b) => computeLeadScore(b).score - computeLeadScore(a).score);
+    }
+    return base;
+  }, [leads, mineFilter, mode, sortBy]);
 
   const followUpsDueLocalCount =
     mode === "mine"
@@ -349,6 +363,16 @@ export function LeadsWorkspaceView({
 
           <div className="flex flex-wrap items-center gap-2">
             <select
+              aria-label="Ordenar leads"
+              value={sortBy}
+              onChange={(e) => setSortBy(e.target.value as "recent" | "score")}
+              className="h-9 rounded-xl border border-subtle bg-surface px-3 text-base text-ink focus:border-crimson sm:text-xs"
+            >
+              <option value="recent">Mais recentes</option>
+              <option value="score">Mais quentes primeiro</option>
+            </select>
+
+            <select
               id="niche-filter"
               aria-label="Filtrar por nicho"
               value={selectedNiche}
@@ -568,8 +592,28 @@ export function LeadsWorkspaceView({
                                 .toUpperCase()}
                             </span>
                             <div className="min-w-0">
-                              <div className="truncate font-semibold text-ink">
-                                {lead.companyName}
+                              <div className="flex items-center gap-1.5">
+                                <span className="truncate font-semibold text-ink">
+                                  {lead.companyName}
+                                </span>
+                                {(() => {
+                                  const sc = computeLeadScore(lead);
+                                  return (
+                                    <span
+                                      title={`Temperatura do lead: ${sc.score}/100`}
+                                      className={`inline-flex shrink-0 items-center gap-0.5 rounded px-1.5 py-0.5 font-mono text-[10px] font-semibold ${
+                                        sc.tier === "QUENTE"
+                                          ? "bg-crimson/15 text-crimson"
+                                          : sc.tier === "MORNO"
+                                            ? "bg-amber-brand/15 text-amber-brand"
+                                            : "bg-elevated text-ink-muted"
+                                      }`}
+                                    >
+                                      {sc.tier === "QUENTE" && <Flame className="h-2.5 w-2.5" />}
+                                      {sc.label}
+                                    </span>
+                                  );
+                                })()}
                               </div>
                               <div className="mt-0.5 flex flex-wrap items-center gap-2 text-[11px] text-ink-secondary">
                                 <span>{lead.niche}</span>
