@@ -1201,32 +1201,37 @@ export function WorkspaceShell({
           </button>
         </div>
 
-        {/* Seletor de Marca (exibido para usuários configurados com acesso a WOW + Vendra) */}
+        {/* Seletor de Marca aprimorado (exibido para usuários com acesso a WOW + Vendra) */}
         {user.brandAccess === "BOTH" && (
-          <div className="border-b border-subtle px-3 py-2.5">
-            <div className="mb-1.5 flex items-center justify-between px-1">
+          <div className="border-b border-subtle px-3 py-3">
+            <div className="mb-2 flex items-center justify-between px-1">
               <span className="text-[10px] font-semibold uppercase tracking-wider text-ink-muted">
                 Ambiente ativo
               </span>
-              {switchingBrand && (
-                <span className="text-[10px] text-ink-muted">Trocando…</span>
-              )}
+              <span className="font-mono text-[10px] text-ink-muted">
+                {switchingBrand
+                  ? "Trocando…"
+                  : user.activeBrand === "VENDRA"
+                    ? "P&B"
+                    : "Carmesim"}
+              </span>
             </div>
             <div
               role="group"
               aria-label="Alternar entre WOW Systems e Vendra"
-              className="grid grid-cols-2 gap-1 rounded-xl border border-subtle bg-canvas p-1"
+              className="grid grid-cols-2 gap-1.5 rounded-xl border border-subtle bg-canvas p-1"
             >
               {BRAND_KEYS.map((key) => {
                 const active = user.activeBrand === key;
                 const meta = BRAND_META[key];
+                const isVendraItem = key === "VENDRA";
                 return (
                   <button
                     key={key}
                     type="button"
                     disabled={switchingBrand}
                     onClick={() => void handleSwitchBrand(key)}
-                    className={`flex h-8 items-center justify-center gap-1.5 rounded-lg text-xs font-semibold transition-all disabled:opacity-60 ${
+                    className={`flex h-9 items-center justify-center gap-1.5 rounded-lg px-2 text-xs font-semibold transition-all disabled:opacity-60 ${
                       active
                         ? "bg-crimson text-on-accent shadow-xs"
                         : "text-ink-secondary hover:bg-hover hover:text-ink"
@@ -1234,17 +1239,20 @@ export function WorkspaceShell({
                   >
                     <span
                       aria-hidden="true"
-                      className={`h-2 w-2 rounded-full ${
-                        key === "WOW"
-                          ? active
-                            ? "bg-white"
-                            : "bg-[#E6192E]"
-                          : active
-                            ? "border border-current bg-transparent"
-                            : "bg-ink"
+                      className={`flex h-4 w-4 shrink-0 items-center justify-center rounded p-0.5 ${
+                        active ? "bg-white/95" : "bg-elevated"
                       }`}
-                    />
-                    {meta.shortName}
+                    >
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      <img
+                        src={isVendraItem ? "/brand/vendra-logo.svg" : "/brand/wow-logo.png"}
+                        alt=""
+                        className="h-full w-full object-contain"
+                      />
+                    </span>
+                    <span className={isVendraItem ? "tracking-wider" : ""}>
+                      {meta.shortName}
+                    </span>
                   </button>
                 );
               })}
@@ -1392,43 +1400,56 @@ export function WorkspaceShell({
 
       {/* COLUNA CENTRAL + TOPBAR */}
       <div className="wow-stage-bg flex min-w-0 flex-1 flex-col">
-        {/* 2. TOPBAR EXECUTIVA TRANSLÚCIDA (com safe-area adaptativa para iPhone / Android) */}
+        {/* 2. TOPBAR EXECUTIVA TRANSLÚCIDA (2 linhas limpas no Mobile sem cortes + 1 linha no Desktop) */}
         <header className="pt-safe-header sticky top-0 z-20 border-b border-subtle bg-surface/90 backdrop-blur-xl">
           <div className="mx-auto flex h-14 max-w-7xl items-center justify-between gap-2 px-3 sm:h-16 sm:px-5 lg:px-6">
             {/* Esquerda: Menu Mobile + Logo compacto / Filtros Desktop */}
-            <div className="flex items-center gap-2">
+            <div className="flex min-w-0 items-center gap-2">
               <button
                 type="button"
                 onClick={() => setMobileMenuOpen(true)}
                 aria-label="Abrir menu"
-                className="flex h-10 w-10 items-center justify-center rounded-xl border border-subtle bg-canvas text-ink-secondary lg:hidden"
+                className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-subtle bg-canvas text-ink-secondary lg:hidden"
               >
                 <Menu className="h-4 w-4" />
               </button>
 
-              <div className="flex items-center gap-2 lg:hidden">
+              <div className="flex min-w-0 items-center gap-2 lg:hidden">
                 <BrandLogo brand={user.activeBrand} compact onClick={handleGoHome} />
                 {user.brandAccess === "BOTH" && (
                   <div
                     role="group"
                     aria-label="Alternar marca"
-                    className="inline-flex h-8 items-center rounded-lg border border-subtle bg-canvas p-0.5"
+                    className="inline-flex h-9 shrink-0 items-center rounded-xl border border-subtle bg-canvas p-0.5"
                   >
                     {(["WOW", "VENDRA"] as const).map((b) => {
                       const active = user.activeBrand === b;
+                      const isVendraItem = b === "VENDRA";
                       return (
                         <button
                           key={b}
                           type="button"
                           disabled={switchingBrand}
                           onClick={() => void handleSwitchBrand(b)}
-                          className={`h-7 rounded-md px-2 text-[10px] font-bold tracking-wide transition-colors ${
+                          className={`inline-flex h-7 items-center gap-1 rounded-lg px-2 text-[11px] font-bold transition-all ${
                             active
-                              ? "bg-crimson text-on-accent"
+                              ? "bg-crimson text-on-accent shadow-xs"
                               : "text-ink-muted hover:text-ink"
                           }`}
                         >
-                          {b === "WOW" ? "WOW" : "Vendra"}
+                          <span
+                            aria-hidden="true"
+                            className={`h-1.5 w-1.5 rounded-full ${
+                              isVendraItem
+                                ? active
+                                  ? "bg-current"
+                                  : "bg-ink-muted"
+                                : active
+                                  ? "bg-white"
+                                  : "bg-[#E6192E]"
+                            }`}
+                          />
+                          {isVendraItem ? "Vendra" : "WOW"}
                         </button>
                       );
                     })}
@@ -1599,9 +1620,9 @@ export function WorkspaceShell({
               </div>
             </div>
 
-            {/* Direita: Busca Global + Botão Filtros Mobile + Perfil */}
-            <div className="flex flex-1 items-center justify-end gap-2">
-              <div className="relative w-full max-w-xs sm:max-w-sm">
+            {/* Direita: Busca Global (Desktop) + Ações rápidas + Perfil */}
+            <div className="flex shrink-0 items-center justify-end gap-1.5 sm:gap-2 lg:flex-1">
+              <div className="relative hidden w-full max-w-xs lg:block xl:max-w-sm">
                 <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-ink-muted" />
                 <input
                   ref={searchInputRef}
@@ -1610,24 +1631,9 @@ export function WorkspaceShell({
                   onChange={(e) => setSearchQuery(e.target.value)}
                   placeholder="Buscar empresa, nicho ou telefone… (/)"
                   aria-label="Busca global de leads"
-                  className="h-10 w-full rounded-lg border border-subtle bg-canvas pl-9 pr-3 text-base text-ink placeholder:text-ink-muted focus:border-crimson sm:h-9 sm:text-xs"
+                  className="h-9 w-full rounded-lg border border-subtle bg-canvas pl-9 pr-3 text-xs text-ink placeholder:text-ink-muted focus:border-crimson"
                 />
               </div>
-
-              {isLeadScreen && (
-                <button
-                  type="button"
-                  onClick={() => setMobileFiltersOpen((v) => !v)}
-                  aria-label="Filtros regionais"
-                  className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border lg:hidden ${
-                    selectedState !== "TODOS" || selectedCities.length > 0
-                      ? "border-crimson bg-crimson/15 text-crimson"
-                      : "border-subtle bg-canvas text-ink-secondary"
-                  }`}
-                >
-                  <SlidersHorizontal className="h-4 w-4" />
-                </button>
-              )}
 
               <button
                 type="button"
@@ -1635,7 +1641,7 @@ export function WorkspaceShell({
                 onClick={() => void handleManualRefresh()}
                 title="Atualizar dados manualmente"
                 aria-label="Atualizar dados manualmente"
-                className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-subtle bg-canvas text-ink-secondary transition-colors hover:border-strong hover:text-ink disabled:opacity-50 sm:h-9 sm:w-9"
+                className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-subtle bg-canvas text-ink-secondary transition-colors hover:border-strong hover:text-ink disabled:opacity-50"
               >
                 <RefreshCw
                   className={`h-4 w-4 ${manualRefreshing ? "animate-spin text-crimson" : ""}`}
@@ -1655,6 +1661,36 @@ export function WorkspaceShell({
               </div>
             </div>
           </div>
+
+          {/* Linha 2 dedicada no Mobile (< lg): Busca full-width + Botão de Filtros Regionais sem esmagar a topbar */}
+          {isLeadScreen && (
+            <div className="flex items-center gap-2 border-t border-subtle/60 px-3 py-2 lg:hidden">
+              <div className="relative min-w-0 flex-1">
+                <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-ink-muted" />
+                <input
+                  type="search"
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  placeholder="Buscar empresa, nicho ou telefone…"
+                  aria-label="Busca de leads no mobile"
+                  className="h-10 w-full rounded-xl border border-subtle bg-canvas pl-9 pr-3 text-sm text-ink placeholder:text-ink-muted focus:border-crimson"
+                />
+              </div>
+              <button
+                type="button"
+                onClick={() => setMobileFiltersOpen((v) => !v)}
+                aria-label="Filtros regionais"
+                className={`inline-flex h-10 shrink-0 items-center gap-1.5 rounded-xl border px-3 text-xs font-medium ${
+                  selectedState !== "TODOS" || selectedCities.length > 0
+                    ? "border-crimson bg-crimson/15 text-crimson"
+                    : "border-subtle bg-canvas text-ink-secondary"
+                }`}
+              >
+                <SlidersHorizontal className="h-4 w-4" />
+                <span>Filtros</span>
+              </button>
+            </div>
+          )}
 
           {/* Barra expansível de filtros regionais no Mobile (Brasil inteiro) */}
           {mobileFiltersOpen && isLeadScreen && (

@@ -173,28 +173,30 @@ export function LeadsWorkspaceView({
   return (
     <div className="space-y-6">
       {/* Cabeçalho de Comando Executivo */}
-      <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
-        <div>
-          <h1 className="font-display text-2xl font-bold tracking-tight text-ink sm:text-3xl">
-            {screenTitle}
+      <div className="flex flex-col gap-3.5 sm:flex-row sm:items-end sm:justify-between">
+        <div className="min-w-0">
+          <div className="flex flex-wrap items-center gap-2">
+            <h1 className="font-display text-xl font-bold tracking-tight text-ink sm:text-3xl">
+              {screenTitle}
+            </h1>
             {user.brandAccess === "BOTH" && (
-              <span className="ml-2.5 inline-flex align-middle rounded-lg border border-subtle bg-surface px-2.5 py-0.5 font-sans text-xs font-semibold text-ink-secondary">
+              <span className="inline-flex rounded-lg border border-subtle bg-surface px-2.5 py-0.5 font-sans text-[11px] font-semibold text-ink-secondary">
                 {getBrandMeta(user.activeBrand).name}
               </span>
             )}
-          </h1>
-          <p className="mt-1 text-sm text-ink-secondary">
+          </div>
+          <p className="mt-1 text-xs leading-relaxed text-ink-secondary sm:text-sm">
             {activeRegionLabel}: {displayedLeads.length} empresa
             {displayedLeads.length === 1 ? "" : "s"} no recorte atual.
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center">
           {activeQueueCount > 0 && (
             <button
               type="button"
               onClick={onOpenQuickCadence}
-              className="inline-flex h-11 shrink-0 items-center justify-center gap-2 rounded-xl border border-emerald-brand/40 bg-emerald-brand/15 px-4 text-xs font-semibold text-emerald-brand transition-colors hover:bg-emerald-brand hover:text-white active:translate-y-px"
+              className="inline-flex h-10 w-full shrink-0 items-center justify-center gap-2 rounded-xl border border-emerald-brand/40 bg-emerald-brand/15 px-4 text-xs font-semibold text-emerald-brand transition-colors hover:bg-emerald-brand hover:text-white active:translate-y-px sm:h-11 sm:w-auto"
             >
               <Zap className="h-4 w-4" />
               Modo Disparo ({activeQueueCount})
@@ -203,7 +205,7 @@ export function LeadsWorkspaceView({
           <button
             type="button"
             onClick={onOpenAiProspecting}
-            className="wow-cta inline-flex h-11 shrink-0 items-center justify-center gap-2 rounded-xl bg-crimson px-5 text-xs font-semibold text-ink transition-colors hover:bg-crimson-hover active:translate-y-px"
+            className="wow-cta inline-flex h-10 w-full shrink-0 items-center justify-center gap-2 rounded-xl bg-crimson px-5 text-xs font-semibold text-on-accent transition-colors hover:bg-crimson-hover active:translate-y-px sm:h-11 sm:w-auto"
           >
             <Sparkles className="h-4 w-4" />
             Buscar 20 leads com IA
@@ -214,9 +216,9 @@ export function LeadsWorkspaceView({
       {/* 3 Cards KPI Executivos */}
       <section
         aria-label="Indicadores principais"
-        className="grid grid-cols-1 gap-4 md:grid-cols-3"
+        className="grid grid-cols-1 gap-3 sm:gap-4 md:grid-cols-3"
       >
-        <div className="wow-panel relative overflow-hidden rounded-2xl border border-subtle bg-surface p-5">
+        <div className="wow-panel relative overflow-hidden rounded-2xl border border-subtle bg-surface p-4 sm:p-5">
           <div className="flex items-center justify-between gap-3">
             <span className="flex h-9 w-9 items-center justify-center rounded-xl border border-emerald-brand/25 bg-emerald-brand/12 text-emerald-brand">
               <Users className="h-4 w-4" />
@@ -225,8 +227,8 @@ export function LeadsWorkspaceView({
               Fila ativa
             </span>
           </div>
-          <div className="mt-4 text-xs font-medium text-ink-secondary">Leads livres</div>
-          <div className="mt-1 font-display text-3xl font-bold tracking-tight text-ink tabular-nums sm:text-4xl">
+          <div className="mt-3 text-xs font-medium text-ink-secondary sm:mt-4">Leads livres</div>
+          <div className="mt-1 font-display text-2xl font-bold tracking-tight text-ink tabular-nums sm:text-3xl lg:text-4xl">
             {kpis.freeLeadsCount}
           </div>
           <p className="mt-1.5 text-xs text-ink-muted">
@@ -234,7 +236,7 @@ export function LeadsWorkspaceView({
           </p>
         </div>
 
-        <div className="wow-panel relative overflow-hidden rounded-2xl border border-subtle bg-surface p-5">
+        <div className="wow-panel relative overflow-hidden rounded-2xl border border-subtle bg-surface p-4 sm:p-5">
           <div className="flex items-center justify-between gap-3">
             <span className="flex h-9 w-9 items-center justify-center rounded-xl border border-crimson/25 bg-crimson/12 text-crimson">
               <Target className="h-4 w-4" />
@@ -243,13 +245,13 @@ export function LeadsWorkspaceView({
               {kpis.contactedTodayCount}/{kpis.dailyGoal} hoje
             </span>
           </div>
-          <div className="mt-4 flex items-baseline justify-between gap-2">
+          <div className="mt-3 flex items-baseline justify-between gap-2 sm:mt-4">
             <span className="text-xs font-medium text-ink-secondary">Em atendimento</span>
             <span className="font-mono text-xs font-semibold text-crimson tabular-nums">
               {goalPct}%
             </span>
           </div>
-          <div className="mt-1 font-display text-3xl font-bold tracking-tight text-ink tabular-nums sm:text-4xl">
+          <div className="mt-1 font-display text-2xl font-bold tracking-tight text-ink tabular-nums sm:text-3xl lg:text-4xl">
             {kpis.myActiveCount}
           </div>
           <div className="mt-3 h-1.5 w-full overflow-hidden rounded-full bg-elevated">
@@ -265,7 +267,7 @@ export function LeadsWorkspaceView({
           </p>
         </div>
 
-        <div className="wow-panel relative overflow-hidden rounded-2xl border border-subtle bg-surface p-5">
+        <div className="wow-panel relative overflow-hidden rounded-2xl border border-subtle bg-surface p-4 sm:p-5">
           <div className="flex items-center justify-between gap-3">
             <span className="flex h-9 w-9 items-center justify-center rounded-xl border border-amber-brand/25 bg-amber-brand/12 text-amber-brand">
               <DollarSign className="h-4 w-4" />
@@ -274,10 +276,10 @@ export function LeadsWorkspaceView({
               {kpis.monthRevenuePending > 0 ? "Com pendências" : "Conferido"}
             </span>
           </div>
-          <div className="mt-4 text-xs font-medium text-ink-secondary">
+          <div className="mt-3 text-xs font-medium text-ink-secondary sm:mt-4">
             {user.role === "ADMIN" ? "Faturamento do mês" : "Minhas vendas no mês"}
           </div>
-          <div className="mt-1 font-display text-3xl font-bold tracking-tight text-ink tabular-nums sm:text-4xl">
+          <div className="mt-1 break-words font-display text-2xl font-bold tracking-tight text-ink tabular-nums sm:text-3xl lg:text-4xl">
             {formatBRL(kpis.monthRevenueApproved)}
           </div>
           <p className="mt-1.5 text-xs text-ink-muted">
@@ -671,12 +673,12 @@ export function LeadsWorkspaceView({
                       isSelected ? "bg-crimson/10" : "active:bg-hover"
                     }`}
                   >
-                    <div className="flex items-start justify-between gap-3">
-                      <div className="min-w-0">
-                        <h3 className="truncate text-sm font-semibold text-ink">
+                    <div className="flex items-start justify-between gap-2.5">
+                      <div className="min-w-0 flex-1">
+                        <h3 className="line-clamp-2 break-words text-sm font-semibold leading-snug text-ink">
                           {lead.companyName}
                         </h3>
-                        <p className="mt-0.5 text-xs text-ink-secondary">
+                        <p className="mt-0.5 break-words text-xs text-ink-secondary">
                           {lead.niche} ({lead.city}/{lead.state})
                         </p>
                       </div>

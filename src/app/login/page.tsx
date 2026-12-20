@@ -17,7 +17,13 @@ import {
 } from "lucide-react";
 import { BrandLogo } from "@/components/BrandLogo";
 import { ThemeToggle } from "@/components/ThemeToggle";
-import { applyBrandToDocument } from "@/lib/brand";
+import {
+  applyBrandToDocument,
+  BRAND_KEYS,
+  BRAND_META,
+  normalizeBrandKey,
+  readStoredBrand,
+} from "@/lib/brand";
 import type { BrandKey } from "@/lib/brand";
 import { formatCountdown } from "@/lib/constants";
 import {
@@ -46,6 +52,7 @@ export default function LoginPage() {
   const [savedDevice, setSavedDevice] = useState<SavedDeviceHint | null>(null);
   const [platformBioSupported, setPlatformBioSupported] = useState(false);
   const [authMode, setAuthMode] = useState<"device" | "pin">("pin");
+  const [loginBrand, setLoginBrand] = useState<BrandKey>("WOW");
 
   const inputRefs = useRef<Array<HTMLInputElement | null>>([]);
 
@@ -56,6 +63,22 @@ export default function LoginPage() {
     if (hint) {
       setSavedDevice(hint);
     }
+
+    // Resolve marca inicial do Login: query (?marca=vendra ou ?brand=vendra) > dispositivo salvo > preferência salva
+    let resolvedBrand: BrandKey = readStoredBrand();
+    try {
+      const params = new URLSearchParams(window.location.search);
+      const queryBrand = params.get("marca") || params.get("brand");
+      if (queryBrand) {
+        resolvedBrand = normalizeBrandKey(queryBrand);
+      } else if (hint?.activeBrand) {
+        resolvedBrand = normalizeBrandKey(hint.activeBrand);
+      }
+    } catch {
+      // ignora
+    }
+    setLoginBrand(resolvedBrand);
+    applyBrandToDocument(resolvedBrand);
 
     void isPlatformBiometricSupported().then((supported) => {
       if (!active) return;
@@ -227,7 +250,7 @@ export default function LoginPage() {
         const res = await fetch("/api/auth/login", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ pin: pinValue }),
+          body: JSON.stringify({ pin: pinValue, preferredBrand: loginBrand }),
         });
 
         const data = (await res.json()) as {
@@ -272,7 +295,7 @@ export default function LoginPage() {
         setLoading(false);
       }
     },
-    [isBlocked, loading, router]
+    [isBlocked, loading, loginBrand, router, savedDevice]
   );
 
   const handleDigitChange = (index: number, rawValue: string) => {
@@ -350,18 +373,67 @@ export default function LoginPage() {
 
   const filledCount = digits.filter(Boolean).length;
   const showDeviceMode = Boolean(savedDevice && platformBioSupported && authMode === "device");
+  const isVendraLogin = loginBrand === "VENDRA";
+  const loginBrandMeta = BRAND_META[loginBrand];
+
+  const handleSelectLoginBrand = (nextBrand: BrandKey) => {
+    setLoginBrand(nextBrand);
+    applyBrandToDocument(nextBrand);
+  };
 
   return (
-    <main className="wow-grid-bg pt-safe-header flex min-h-dvh flex-col items-center justify-center bg-canvas px-4 py-10">
+    <main className="wow-grid-bg pt-safe-header flex min-h-dvh flex-col items-center justify-center bg-canvas px-4 py-8 sm:py-10">
       <div className="w-full max-w-[440px]">
-        <div className="mb-7 flex items-center justify-between gap-3">
-          <BrandLogo />
+        <div className="mb-5 flex items-center justify-between gap-3">
+          <BrandLogo brand={loginBrand} />
           <ThemeToggle variant="pill" />
+        </div>
+
+        {/* Seletor elegante de ambiente (WOW Systems ↔ Vendra) direto no Login */}
+        <div
+          role="group"
+          aria-label="Escolher ambiente de acesso"
+          className="mb-4 grid grid-cols-2 gap-1.5 rounded-2xl border border-subtle bg-surface/90 p-1.5"
+        >
+          {BRAND_KEYS.map((key) => {
+            const active = loginBrand === key;
+            const meta = BRAND_META[key];
+            const isVendraItem = key === "VENDRA";
+            return (
+              <button
+                key={key}
+                type="button"
+                onClick={() => handleSelectLoginBrand(key)}
+                className={`flex h-10 items-center justify-center gap-2 rounded-xl px-3 text-xs font-semibold transition-all ${
+                  active
+                    ? "bg-crimson text-on-accent shadow-xs"
+                    : "text-ink-secondary hover:bg-hover hover:text-ink"
+                }`}
+              >
+                <span
+                  aria-hidden="true"
+                  className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-md p-0.5 ${
+                    active ? "bg-white/95" : "bg-elevated"
+                  }`}
+                >
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img
+                    src={isVendraItem ? "/brand/vendra-logo.svg" : "/brand/wow-logo.png"}
+                    alt=""
+                    className="h-full w-full object-contain"
+                  />
+                </span>
+                <span className={isVendraItem ? "tracking-[0.1em]" : ""}>
+                  {isVendraItem ? "VENDRA" : meta.name}
+                </span>
+              </button>
+            );
+          })}
         </div>
 
         <section
           aria-label={showDeviceMode ? "Desbloqueio do dispositivo" : "Autenticação por PIN"}
-          className="wow-panel relative overflow-hidden rounded-2xl border border-subtle bg-surface p-6 sm:p-8"
+          className="wow-panel relative overflow-hidden rounded-2xl border border-subtle bg-surface p-5 sm:p-8"
         >
           <div
             aria-hidden="true"
@@ -472,11 +544,22 @@ export default function LoginPage() {
           ) : (
             <>
               <div className="mb-6">
+                <span
+                  className={`mb-2 inline-flex items-center gap-1.5 rounded-md border px-2.5 py-0.5 text-[10px] font-semibold uppercase tracking-widest ${
+                    isVendraLogin
+                      ? "border-strong bg-canvas text-ink"
+                      : "border-crimson/30 bg-crimson/10 text-crimson"
+                  }`}
+                >
+                  {isVendraLogin ? "Portal Vendra · P&B" : "Portal WOW Systems"}
+                </span>
                 <h1 className="font-display text-2xl font-bold tracking-tight text-ink">
-                  Acesso ao painel
+                  {isVendraLogin ? "Bem-vindo à Vendra" : "Acesso ao painel"}
                 </h1>
                 <p className="mt-1.5 text-sm leading-relaxed text-ink-secondary">
-                  Informe seu PIN individual de 6 dígitos para abrir sua sessão.
+                  {isVendraLogin
+                    ? "Ambiente comercial Vendra. Informe seu PIN individual de 6 dígitos."
+                    : "Informe seu PIN individual de 6 dígitos para abrir sua sessão."}
                 </p>
               </div>
 
@@ -553,9 +636,13 @@ export default function LoginPage() {
                 <button
                   type="submit"
                   disabled={loading || isBlocked || filledCount !== 6}
-                  className="wow-cta flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-crimson px-4 text-sm font-semibold text-ink transition-colors hover:bg-crimson-hover active:translate-y-px disabled:cursor-not-allowed disabled:opacity-45"
+                  className="wow-cta flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-crimson px-4 text-sm font-semibold text-on-accent transition-colors hover:bg-crimson-hover active:translate-y-px disabled:cursor-not-allowed disabled:opacity-45"
                 >
-                  <span>{loading ? "Validando acesso…" : "Acessar CRM"}</span>
+                  <span>
+                    {loading
+                      ? "Validando acesso…"
+                      : `Acessar ${loginBrandMeta.shortName}`}
+                  </span>
                   {!loading && <ArrowRight className="h-4 w-4" />}
                 </button>
 

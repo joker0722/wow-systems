@@ -25,6 +25,7 @@ import {
 
 const loginSchema = z.object({
   pin: z.string().regex(/^\d{6}$/, "O PIN deve conter exatamente 6 dígitos numéricos."),
+  preferredBrand: z.enum(["WOW", "VENDRA"]).optional(),
 });
 
 export async function POST(request: NextRequest) {
@@ -123,7 +124,10 @@ export async function POST(request: NextRequest) {
 
   const brandAccess = normalizeBrandAccess(user.brandAccess);
   const existingBrandCookie = request.cookies.get(ACTIVE_BRAND_COOKIE_NAME)?.value;
-  const activeBrand = resolveActiveBrand(brandAccess, existingBrandCookie);
+  const activeBrand = resolveActiveBrand(
+    brandAccess,
+    parsed.data.preferredBrand || existingBrandCookie
+  );
 
   const response = NextResponse.json({
     user: {
