@@ -328,7 +328,7 @@ export function LeadsWorkspaceView({
                   key={tab.id}
                   type="button"
                   onClick={() => onChangeMineFilter(tab.id)}
-                  className={`h-9 shrink-0 rounded-lg border px-3 text-xs font-medium transition-colors ${
+                  className={`inline-flex h-9 shrink-0 items-center justify-center rounded-lg border px-3 text-center text-xs font-medium transition-colors ${
                     mineFilter === tab.id
                       ? "border-crimson bg-crimson/15 text-ink"
                       : "border-subtle bg-canvas text-ink-secondary hover:border-strong hover:text-ink"
@@ -365,9 +365,9 @@ export function LeadsWorkspaceView({
                 aria-selected={difficultyTab === tab.id}
                 type="button"
                 onClick={() => onChangeDifficultyTab(tab.id)}
-                className={`h-9 shrink-0 rounded-lg border px-3.5 text-xs font-medium transition-colors ${
+                className={`inline-flex h-9 shrink-0 items-center justify-center rounded-lg border px-3.5 text-center text-xs font-medium transition-colors ${
                   difficultyTab === tab.id
-                    ? "border-crimson bg-crimson text-ink"
+                    ? "border-crimson bg-crimson text-on-accent"
                     : "border-subtle bg-surface text-ink-secondary hover:border-strong hover:text-ink"
                 }`}
               >

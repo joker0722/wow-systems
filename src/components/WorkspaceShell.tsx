@@ -1326,7 +1326,7 @@ export function WorkspaceShell({
               aria-label="Selecionar fuso horário"
               value={timeZone}
               onChange={(e) => handleChangeTimeZone(e.target.value)}
-              className="h-8 w-full rounded-lg border border-subtle bg-surface px-2 text-xs text-ink focus:border-crimson"
+              className="h-8 w-full rounded-lg border border-subtle bg-surface pl-2.5 pr-7 text-xs font-medium text-ink focus:border-crimson"
             >
               {SUPPORTED_TIMEZONES.map((tz) => (
                 <option key={tz.value} value={tz.value}>
@@ -1459,7 +1459,7 @@ export function WorkspaceShell({
 
               {/* Filtros regionais visíveis direto no Desktop (Brasil inteiro: 27 estados + 5.570 cidades) */}
               <div className="hidden items-center gap-2 lg:flex">
-                <div className="flex h-9 items-center gap-1.5 rounded-xl border border-subtle bg-canvas px-3 transition-colors hover:border-strong">
+                <div className="flex h-9 items-center gap-1.5 rounded-xl border border-subtle bg-canvas pl-3 pr-1 transition-colors hover:border-strong">
                   <MapPin className="h-3.5 w-3.5 shrink-0 text-crimson" />
                   <select
                     aria-label="Filtrar por estado"
@@ -1469,7 +1469,7 @@ export function WorkspaceShell({
                       setSelectedCities([]);
                       setCitySearch("");
                     }}
-                    className="h-full max-w-[180px] bg-transparent text-xs font-medium text-ink focus:outline-none"
+                    className="h-full max-w-[185px] bg-transparent pl-1 pr-6 text-xs font-medium text-ink focus:outline-none"
                   >
                     <option value="TODOS" className="bg-surface">
                       Brasil inteiro (27 UFs)
@@ -1704,7 +1704,7 @@ export function WorkspaceShell({
                     setSelectedCities([]);
                     setCitySearch("");
                   }}
-                  className="h-10 flex-1 rounded-lg border border-subtle bg-surface px-3 text-base text-ink"
+                  className="h-10 flex-1 rounded-lg border border-subtle bg-surface pl-3 pr-8 text-sm font-medium text-ink focus:border-crimson"
                 >
                   <option value="TODOS">Brasil inteiro (27 estados)</option>
                   {BR_STATES_META.map((st) => (
