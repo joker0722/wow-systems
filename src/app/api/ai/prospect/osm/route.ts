@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { requireAuth } from "@/lib/auth";
 import { searchOsmRealLeads } from "@/lib/osm-places";
+import { consumeDistributedRateLimit } from "@/lib/rate-limit";
 import { validateSameOrigin } from "@/lib/security";
 import { filterOutExistingLeads } from "@/services/prospecting";
 
@@ -24,6 +25,18 @@ export async function POST(request: NextRequest) {
 
   const auth = await requireAuth();
   if (auth.error) return auth.error;
+
+  const bucket = await consumeDistributedRateLimit({
+    key: `osm:${auth.user.id}`,
+    limit: 15,
+    windowMs: 60_000,
+  });
+  if (!bucket.allowed) {
+    return NextResponse.json(
+      { error: `Limite de buscas no mapa atingido. Aguarde ${bucket.retryAfterSeconds}s.` },
+      { status: 429 }
+    );
+  }
 
   let body: unknown;
   try {

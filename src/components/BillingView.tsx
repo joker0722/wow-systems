@@ -13,6 +13,7 @@ import {
   XCircle,
 } from "lucide-react";
 import { getBrandMeta } from "@/lib/brand";
+import { copyToClipboardSafe } from "@/lib/client-utils";
 import { formatBRL, getLossReasonLabel, PAYMENT_METHOD_LABELS } from "@/lib/constants";
 import { ReceiptViewerModal } from "@/components/ReceiptViewerModal";
 import type { CurrentUser, ProposalItem, SaleItem, SalesSummary } from "@/types/crm";
@@ -45,6 +46,7 @@ export function BillingView({
 
   useEffect(() => {
     let cancelled = false;
+    setProposalsLoading(true);
     fetch("/api/proposals", { cache: "no-store" })
       .then((res) => (res.ok ? res.json() : null))
       .then((data: { proposals?: ProposalItem[] } | null) => {
@@ -59,7 +61,7 @@ export function BillingView({
     return () => {
       cancelled = true;
     };
-  }, [sales.length]);
+  }, [sales.length, user.activeBrand]);
 
   const handleReview = async (saleId: string, status: "APROVADO" | "REJEITADO") => {
     setReviewingId(saleId);
@@ -328,14 +330,36 @@ export function BillingView({
               Propostas enviadas ({proposals.length})
             </h2>
           </div>
-          <span className="text-xs text-ink-muted">
-            Acompanhe visualizações e aceites em tempo real
-          </span>
+          {proposals.length > 0 ? (
+            <div className="flex flex-wrap items-center gap-2 text-[11px]">
+              {(() => {
+                const acceptedCount = proposals.filter((p) => Boolean(p.acceptedAt)).length;
+                const totalViews = proposals.reduce((acc, p) => acc + p.viewsCount, 0);
+                const convPct = Math.round((acceptedCount / proposals.length) * 100);
+                return (
+                  <>
+                    <span className="rounded-md bg-emerald-brand/15 px-2 py-0.5 font-semibold text-emerald-brand tabular-nums">
+                      {acceptedCount} aceita{acceptedCount === 1 ? "" : "s"} ({convPct}%)
+                    </span>
+                    <span className="rounded-md bg-elevated px-2 py-0.5 font-mono text-ink-secondary tabular-nums">
+                      {totalViews} views
+                    </span>
+                  </>
+                );
+              })()}
+            </div>
+          ) : (
+            <span className="text-xs text-ink-muted">
+              Acompanhe visualizações e aceites em tempo real
+            </span>
+          )}
         </div>
 
         {proposalsLoading ? (
-          <div className="p-5 text-center text-xs text-ink-muted">
-            Carregando propostas enviadas…
+          <div className="divide-y divide-subtle">
+            {[1, 2, 3].map((n) => (
+              <div key={n} className="h-16 animate-pulse bg-surface/60 px-5 py-4" />
+            ))}
           </div>
         ) : proposals.length === 0 ? (
           <div className="p-6 text-center text-xs text-ink-secondary">
@@ -396,8 +420,11 @@ export function BillingView({
                     type="button"
                     onClick={async () => {
                       const url = `${window.location.origin}/proposta/${prop.slug}`;
-                      await navigator.clipboard.writeText(url);
-                      onNotify("Link da proposta copiado!");
+                      const ok = await copyToClipboardSafe(url);
+                      onNotify(
+                        ok ? "Link da proposta copiado!" : "Não foi possível copiar o link.",
+                        ok ? "success" : "error"
+                      );
                     }}
                     className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-subtle bg-canvas px-2.5 text-xs font-medium text-ink-secondary hover:text-ink"
                   >
@@ -451,8 +478,10 @@ export function BillingView({
         </div>
 
         {loading ? (
-          <div className="p-6 text-center text-xs text-ink-secondary">
-            Carregando lançamentos…
+          <div className="divide-y divide-subtle">
+            {[1, 2, 3, 4].map((n) => (
+              <div key={n} className="h-16 animate-pulse bg-surface/60 px-5 py-4" />
+            ))}
           </div>
         ) : filteredSales.length === 0 ? (
           <div className="p-10 text-center text-xs text-ink-secondary">

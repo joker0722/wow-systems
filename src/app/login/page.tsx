@@ -233,7 +233,7 @@ export default function LoginPage() {
         const data = (await res.json()) as {
           error?: string;
           rateLimit?: RateLimitInfo;
-          user?: { activeBrand?: BrandKey };
+          user?: { id?: string; activeBrand?: BrandKey };
         };
 
         if (!res.ok) {
@@ -255,6 +255,10 @@ export default function LoginPage() {
 
         writeAppLockedState(null);
         touchLastActivity();
+        if (savedDevice && data.user?.id && savedDevice.userId !== data.user.id) {
+          clearSavedDeviceHint();
+          setSavedDevice(null);
+        }
         if (data.user?.activeBrand) {
           applyBrandToDocument(data.user.activeBrand);
         }

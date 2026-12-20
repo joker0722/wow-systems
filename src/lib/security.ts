@@ -10,11 +10,19 @@ const DUMMY_BCRYPT_HASH =
   "$2b$10$CwTycUXWue0Thq9StjUM0uJ8hL8V9f1A3J5nK8J5q5mQ8K5xP9g2K";
 
 function getPinPepper(): string {
-  return (
-    process.env.PIN_PEPPER ||
-    process.env.AUTH_SECRET ||
-    "wow-systems-fallback-pepper-change-in-prod"
-  );
+  const configured = process.env.PIN_PEPPER?.trim() || process.env.AUTH_SECRET?.trim();
+  if (configured) return configured;
+  if (process.env.NODE_ENV === "production") {
+    throw new Error("PIN_PEPPER ou AUTH_SECRET deve ser configurado em produção.");
+  }
+  return "wow-systems-fallback-pepper-change-in-prod";
+}
+
+export function timingSafeStringEqual(a: string, b: string): boolean {
+  const bufA = Buffer.from(a, "utf8");
+  const bufB = Buffer.from(b, "utf8");
+  if (bufA.length !== bufB.length) return false;
+  return crypto.timingSafeEqual(bufA, bufB);
 }
 
 export function isValidPinFormat(pin: string): boolean {
@@ -48,33 +56,64 @@ export function generateRandomSixDigitPin(): string {
   return String(num).padStart(6, "0");
 }
 
+const IP_PATTERN = /^[0-9a-fA-F:.]+$/;
+
+function isValidIpToken(value: string | undefined | null): value is string {
+  return Boolean(value && IP_PATTERN.test(value) && value.length <= 64);
+}
+
 export function extractClientIp(request: NextRequest | Request): string {
   const headers = request.headers;
+
+  // Em Vercel / Cloudflare, prioriza headers sobrescritos pela borda (não falsificáveis pelo cliente)
+  const vercelIp = headers.get("x-vercel-forwarded-for")?.split(",")[0]?.trim();
+  if (isValidIpToken(vercelIp)) return vercelIp;
+
+  const cfIp = headers.get("cf-connecting-ip")?.trim();
+  if (isValidIpToken(cfIp)) return cfIp;
+
+  const realIp = headers.get("x-real-ip")?.trim();
+  if (isValidIpToken(realIp)) return realIp;
+
+  // Em proxies reversos tradicionais, o IP confiável é o último hop adicionado pelo proxy (não o primeiro, que é controlável pelo cliente)
   const xff = headers.get("x-forwarded-for");
   if (xff) {
-    const first = xff.split(",")[0]?.trim();
-    if (first && /^[0-9a-fA-F:.]+$/.test(first) && first.length <= 64) {
-      return first;
+    const parts = xff
+      .split(",")
+      .map((part) => part.trim())
+      .filter((part) => isValidIpToken(part));
+    if (parts.length > 0) {
+      const trustedHops = Math.max(1, Number(process.env.TRUSTED_PROXY_HOPS || "1") || 1);
+      const idx = Math.max(0, parts.length - trustedHops);
+      return parts[idx];
     }
   }
-  const realIp = headers.get("x-real-ip")?.trim();
-  if (realIp && /^[0-9a-fA-F:.]+$/.test(realIp) && realIp.length <= 64) {
-    return realIp;
-  }
-  const cfIp = headers.get("cf-connecting-ip")?.trim();
-  if (cfIp && /^[0-9a-fA-F:.]+$/.test(cfIp) && cfIp.length <= 64) {
-    return cfIp;
-  }
+
   return "127.0.0.1";
 }
 
 export function validateSameOrigin(request: Request): boolean {
+  const fetchSite = request.headers.get("sec-fetch-site")?.toLowerCase();
+  if (fetchSite === "cross-site") {
+    return false;
+  }
+
   const origin = request.headers.get("origin");
   if (!origin) {
     // Requisições server-to-server ou curl sem Origin são aceitas; browsers sempre enviam Origin em mutações cross-site
     return true;
   }
-  const host = request.headers.get("x-forwarded-host") || request.headers.get("host");
+
+  const allowedOrigins = process.env.ALLOWED_ORIGINS?.split(",")
+    .map((item) => item.trim())
+    .filter(Boolean);
+  if (allowedOrigins && allowedOrigins.length > 0) {
+    if (allowedOrigins.includes(origin)) return true;
+  }
+
+  const host = process.env.VERCEL
+    ? request.headers.get("x-forwarded-host")?.split(",")[0]?.trim() || request.headers.get("host")
+    : request.headers.get("host");
   if (!host) return false;
   try {
     const originUrl = new URL(origin);
@@ -108,9 +147,13 @@ export function isValidHexColor(color: string): boolean {
   return HEX_COLOR_REGEX.test(color);
 }
 
+export function sanitizeControlChars(value: string): string {
+  return value.replace(/[\u0000-\u001F\u007F]/g, "").trim();
+}
+
 export function sanitizeCsvText(value: string): string {
-  // Remove caracteres de controle invisíveis e previne CSV formula injection se re-exportado
-  const cleaned = value.replace(/[\u0000-\u001F\u007F]/g, "").trim();
+  // Remove caracteres de controle invisíveis e previne CSV formula injection na exportação
+  const cleaned = value.replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g, "").replace(/\r?\n/g, " ").trim();
   if (/^[=+\-@\t\r]/.test(cleaned)) {
     return `'${cleaned}`;
   }

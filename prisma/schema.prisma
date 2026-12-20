@@ -20,6 +20,7 @@ model User {
   dailyGoal          Int      @default(25)
   monthlyRevenueGoal Float    @default(5000)
   commissionPct      Float    @default(15)
+  tokenVersion       Int      @default(1)
   createdAt          DateTime @default(now())
   updatedAt          DateTime @updatedAt
 
@@ -182,6 +183,7 @@ model Sale {
 
 model SitePreview {
   id            String   @id @default(cuid())
+  brand         String   @default("WOW") // "WOW" | "VENDRA"
   slug          String   @unique
   leadId        String?
   lead          Lead?    @relation(fields: [leadId], references: [id], onDelete: SetNull)
@@ -199,11 +201,13 @@ model SitePreview {
   createdBy     User?    @relation(fields: [createdById], references: [id], onDelete: SetNull)
   createdAt     DateTime @default(now())
 
+  @@index([brand, createdAt])
   @@index([leadId])
 }
 
 model PreviewReference {
   id          String        @id @default(cuid())
+  brand       String        @default("WOW") // "WOW" | "VENDRA"
   name        String
   niche       String
   description String?
@@ -211,6 +215,8 @@ model PreviewReference {
   createdAt   DateTime      @default(now())
   updatedAt   DateTime      @updatedAt
   previews    SitePreview[]
+
+  @@index([brand, createdAt])
 }
 
 model AppSetting {
@@ -221,6 +227,7 @@ model AppSetting {
 
 model Proposal {
   id             String    @id @default(cuid())
+  brand          String    @default("WOW") // "WOW" | "VENDRA"
   slug           String    @unique
   leadId         String?
   lead           Lead?     @relation(fields: [leadId], references: [id], onDelete: SetNull)
@@ -239,5 +246,6 @@ model Proposal {
   acceptedAt     DateTime?
   createdAt      DateTime  @default(now())
 
+  @@index([brand, createdAt])
   @@index([leadId, createdAt])
 }

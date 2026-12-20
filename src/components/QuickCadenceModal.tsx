@@ -13,6 +13,7 @@ import {
   Zap,
 } from "lucide-react";
 import { getBrandMeta } from "@/lib/brand";
+import { useModalBehavior } from "@/lib/client-utils";
 import {
   buildWhatsAppDeepLink,
   buildWhatsAppUrl,
@@ -103,6 +104,8 @@ export function QuickCadenceModal({
       : `Me chamo ${user.name}, sou da ${getBrandMeta(user.activeBrand).name}!\n\nTemos uma solução sob medida para ${targetLead.niche} em ${targetLead.city}.\n\nPodemos conversar?`;
   };
 
+  useModalBehavior(open, onClose);
+
   useEffect(() => {
     if (!open) {
       setIndex(0);
@@ -113,13 +116,15 @@ export function QuickCadenceModal({
     setShowLoss(false);
     const defaultStage = currentLead.contactedAt ? "script" : "first";
     setStage(defaultStage);
-    const firstFollowUp = followUpScripts[0]?.id ?? "";
-    if (!selectedScriptId && firstFollowUp) {
-      setSelectedScriptId(firstFollowUp);
+    const validSelected = followUpScripts.some((s) => s.id === selectedScriptId)
+      ? selectedScriptId
+      : (followUpScripts[0]?.id ?? "");
+    if (validSelected !== selectedScriptId) {
+      setSelectedScriptId(validSelected);
     }
-    setMessageText(buildMessage(currentLead, defaultStage, selectedScriptId || firstFollowUp));
+    setMessageText(buildMessage(currentLead, defaultStage, validSelected));
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open, currentLead?.id]);
+  }, [open, currentLead?.id, user.activeBrand, followUpScripts.length]);
 
   if (!open) return null;
 

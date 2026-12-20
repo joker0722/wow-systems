@@ -75,6 +75,7 @@ export async function POST(request: NextRequest) {
       pinHash: true,
       active: true,
       dailyGoal: true,
+      tokenVersion: true,
     },
   });
 
@@ -97,12 +98,13 @@ export async function POST(request: NextRequest) {
   }
 
   if (!user.active) {
+    const nextLimit = await registerFailedLoginAttempt(ip, userAgent);
     return NextResponse.json(
       {
         error: "Este usuário está desativado. Contate o administrador.",
-        rateLimit: currentLimit,
+        rateLimit: nextLimit,
       },
-      { status: 403 }
+      { status: nextLimit.blocked ? 429 : 403 }
     );
   }
 
@@ -115,6 +117,8 @@ export async function POST(request: NextRequest) {
   const token = await signSessionToken({
     sub: user.id,
     role: user.role,
+    tv: user.tokenVersion,
+    locked: false,
   });
 
   const brandAccess = normalizeBrandAccess(user.brandAccess);

@@ -137,30 +137,46 @@ export async function POST(request: NextRequest) {
 
   const { pinHash, pinLookup } = await hashPin(uniquePin);
 
-  const created = await prisma.user.create({
-    data: {
-      name: parsed.data.name,
-      role: parsed.data.role,
-      brandAccess: targetBrandAccess,
-      dailyGoal: parsed.data.dailyGoal,
-      monthlyRevenueGoal: parsed.data.monthlyRevenueGoal,
-      commissionPct: parsed.data.commissionPct,
-      pinHash,
-      pinLookup,
-      active: true,
-    },
-    select: {
-      id: true,
-      name: true,
-      role: true,
-      brandAccess: true,
-      active: true,
-      dailyGoal: true,
-      monthlyRevenueGoal: true,
-      commissionPct: true,
-      createdAt: true,
-    },
-  });
+  let created;
+  try {
+    created = await prisma.user.create({
+      data: {
+        name: parsed.data.name,
+        role: parsed.data.role,
+        brandAccess: targetBrandAccess,
+        dailyGoal: parsed.data.dailyGoal,
+        monthlyRevenueGoal: parsed.data.monthlyRevenueGoal,
+        commissionPct: parsed.data.commissionPct,
+        pinHash,
+        pinLookup,
+        active: true,
+      },
+      select: {
+        id: true,
+        name: true,
+        role: true,
+        brandAccess: true,
+        active: true,
+        dailyGoal: true,
+        monthlyRevenueGoal: true,
+        commissionPct: true,
+        createdAt: true,
+      },
+    });
+  } catch (err) {
+    if (
+      typeof err === "object" &&
+      err !== null &&
+      "code" in err &&
+      (err as { code?: string }).code === "P2002"
+    ) {
+      return NextResponse.json(
+        { error: "Conflito de PIN gerado simultaneamente. Tente novamente." },
+        { status: 409 }
+      );
+    }
+    throw err;
+  }
 
   // Retorna o PIN gerado apenas uma vez na resposta da criação para o Admin entregar ao colaborador
   return NextResponse.json(
@@ -168,6 +184,9 @@ export async function POST(request: NextRequest) {
       user: created,
       generatedPin: uniquePin,
     },
-    { status: 201 }
+    {
+      status: 201,
+      headers: { "Cache-Control": "no-store" },
+    }
   );
 }

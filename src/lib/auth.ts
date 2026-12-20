@@ -21,21 +21,33 @@ export type SessionUser = {
   activeBrand: BrandKey;
   active: boolean;
   dailyGoal: number;
+  locked?: boolean;
 };
 
 type JwtPayload = {
   sub: string;
   role: "ADMIN" | "VENDEDOR";
+  tv?: number;
+  locked?: boolean;
 };
 
 function getAuthSecretBytes(): Uint8Array {
-  const secret =
-    process.env.AUTH_SECRET || "wow-systems-dev-jwt-secret-change-me-in-prod-32b";
-  return new TextEncoder().encode(secret);
+  const configured = process.env.AUTH_SECRET?.trim();
+  if (configured) {
+    return new TextEncoder().encode(configured);
+  }
+  if (process.env.NODE_ENV === "production") {
+    throw new Error("AUTH_SECRET deve ser configurado em produção (mínimo 32 caracteres).");
+  }
+  return new TextEncoder().encode("wow-systems-dev-jwt-secret-change-me-in-prod-32b");
 }
 
 export async function signSessionToken(payload: JwtPayload): Promise<string> {
-  return new SignJWT({ role: payload.role })
+  return new SignJWT({
+    role: payload.role,
+    tv: payload.tv ?? 1,
+    locked: Boolean(payload.locked),
+  })
     .setProtectedHeader({ alg: "HS256" })
     .setSubject(payload.sub)
     .setIssuedAt()
@@ -50,11 +62,14 @@ export async function verifySessionToken(token: string): Promise<JwtPayload | nu
     });
     if (
       typeof payload.sub !== "string" ||
-      (payload.role !== "ADMIN" && payload.role !== "VENDEDOR")
+      (payload.role !== "ADMIN" && payload.role !== "VENDEDOR") ||
+      typeof payload.exp !== "number"
     ) {
       return null;
     }
-    return { sub: payload.sub, role: payload.role };
+    const tv = typeof payload.tv === "number" ? payload.tv : 1;
+    const locked = payload.locked === true;
+    return { sub: payload.sub, role: payload.role, tv, locked };
   } catch {
     return null;
   }
@@ -62,6 +77,15 @@ export async function verifySessionToken(token: string): Promise<JwtPayload | nu
 
 export function shouldUseSecureCookie(request?: Request): boolean {
   if (process.env.FORCE_SECURE_COOKIE === "true") return true;
+  if (process.env.NODE_ENV === "production") {
+    if (request) {
+      const host = (request.headers.get("host") || "").toLowerCase();
+      if (host.startsWith("localhost") || host.startsWith("127.0.0.1")) {
+        return false;
+      }
+    }
+    return true;
+  }
   if (request) {
     const forwardedProto = request.headers.get("x-forwarded-proto");
     if (forwardedProto) {
@@ -73,7 +97,7 @@ export function shouldUseSecureCookie(request?: Request): boolean {
       return false;
     }
   }
-  return process.env.NODE_ENV === "production";
+  return false;
 }
 
 export function attachSessionCookie(
@@ -114,13 +138,19 @@ export function attachActiveBrandCookie(
   });
 }
 
-export async function getSessionUser(): Promise<SessionUser | null> {
+export async function getSessionUser(options?: {
+  allowLocked?: boolean;
+}): Promise<SessionUser | null> {
   const cookieStore = await cookies();
   const token = cookieStore.get(SESSION_COOKIE_NAME)?.value;
   if (!token) return null;
 
   const decoded = await verifySessionToken(token);
   if (!decoded) return null;
+
+  if (decoded.locked && !options?.allowLocked) {
+    return null;
+  }
 
   const user = await prisma.user.findUnique({
     where: { id: decoded.sub },
@@ -131,11 +161,13 @@ export async function getSessionUser(): Promise<SessionUser | null> {
       brandAccess: true,
       active: true,
       dailyGoal: true,
+      tokenVersion: true,
     },
   });
 
   if (!user || !user.active) return null;
   if (user.role !== "ADMIN" && user.role !== "VENDEDOR") return null;
+  if ((decoded.tv ?? 1) !== user.tokenVersion) return null;
 
   const brandAccess = normalizeBrandAccess(user.brandAccess);
   const requestedBrand = cookieStore.get(ACTIVE_BRAND_COOKIE_NAME)?.value;
@@ -149,19 +181,38 @@ export async function getSessionUser(): Promise<SessionUser | null> {
     activeBrand,
     active: user.active,
     dailyGoal: user.dailyGoal,
+    locked: Boolean(decoded.locked),
   };
+}
+
+export async function revokeAllUserSessions(userId: string): Promise<number> {
+  const updated = await prisma.user.update({
+    where: { id: userId },
+    data: { tokenVersion: { increment: 1 } },
+    select: { tokenVersion: true },
+  });
+  return updated.tokenVersion;
 }
 
 export async function requireAuth(): Promise<
   { user: SessionUser; error: null } | { user: null; error: NextResponse }
 > {
-  const user = await getSessionUser();
+  const user = await getSessionUser({ allowLocked: true });
   if (!user) {
     return {
       user: null,
       error: NextResponse.json(
         { error: "Sessão inválida ou expirada. Faça login novamente." },
         { status: 401 }
+      ),
+    };
+  }
+  if (user.locked) {
+    return {
+      user: null,
+      error: NextResponse.json(
+        { error: "Sessão bloqueada. Desbloqueie com biometria ou PIN.", locked: true },
+        { status: 423 }
       ),
     };
   }

@@ -11,6 +11,7 @@ import {
   X,
 } from "lucide-react";
 import { getBrandMeta } from "@/lib/brand";
+import { copyToClipboardSafe } from "@/lib/client-utils";
 import { getGreetingByTimezone, interpolateScript, SCRIPT_CATEGORIES } from "@/lib/constants";
 import type { CurrentUser, ScriptItem } from "@/types/crm";
 
@@ -116,9 +117,13 @@ export function ScriptsView({ user, scripts, onRefresh, onNotify }: ScriptsViewP
       dificuldade: "Não possui site",
       saudacao: getGreetingByTimezone().greeting,
     });
-    await navigator.clipboard.writeText(preview);
-    setCopiedId(script.id);
-    setTimeout(() => setCopiedId(null), 1600);
+    const ok = await copyToClipboardSafe(preview);
+    if (ok) {
+      setCopiedId(script.id);
+      setTimeout(() => setCopiedId(null), 1600);
+    } else {
+      onNotify("Não foi possível copiar o script.", "error");
+    }
   };
 
   const categoryLabel = (cat: string) =>

@@ -10,31 +10,47 @@ export type WebAuthnRpConfig = {
 };
 
 /**
- * Resolve rpID e origin a partir da requisição HTTP (compatível com Vercel, domínio próprio e localhost).
+ * Resolve rpID e origin de forma segura (priorizando WEBAUTHN_RP_ID/WEBAUTHN_ORIGINS em produção).
  */
 export function resolveWebAuthnRpConfig(request: NextRequest): WebAuthnRpConfig {
+  const configuredRpId = process.env.WEBAUTHN_RP_ID?.trim();
+  const configuredOrigins = process.env.WEBAUTHN_ORIGINS?.split(",")
+    .map((item) => item.trim())
+    .filter(Boolean);
+
   const originHeader = request.headers.get("origin")?.trim();
-  if (originHeader) {
+
+  if (configuredOrigins && configuredOrigins.length > 0) {
+    const matchedOrigin =
+      originHeader && configuredOrigins.includes(originHeader)
+        ? originHeader
+        : configuredOrigins[0];
     try {
-      const parsed = new URL(originHeader);
+      const parsed = new URL(matchedOrigin);
       return {
-        rpID: parsed.hostname,
+        rpID: configuredRpId || parsed.hostname,
         origin: parsed.origin,
       };
     } catch {
-      // fallback abaixo
+      // segue para fallback controlado pelo host
     }
   }
 
-  const forwardedHost = request.headers.get("x-forwarded-host")?.split(",")[0]?.trim();
+  const forwardedHost = process.env.VERCEL
+    ? request.headers.get("x-forwarded-host")?.split(",")[0]?.trim()
+    : undefined;
   const host = forwardedHost || request.headers.get("host")?.trim() || "localhost:3000";
   const forwardedProto = request.headers.get("x-forwarded-proto")?.split(",")[0]?.trim();
-  const proto =
-    forwardedProto || (host.startsWith("localhost") || host.startsWith("127.0.0.1") ? "http" : "https");
+  const isLocal = host.startsWith("localhost") || host.startsWith("127.0.0.1");
+  const proto = isLocal
+    ? "http"
+    : process.env.NODE_ENV === "production"
+      ? "https"
+      : forwardedProto || "https";
   const hostname = host.split(":")[0] || "localhost";
 
   return {
-    rpID: hostname,
+    rpID: configuredRpId || hostname,
     origin: `${proto}://${host}`,
   };
 }
@@ -124,16 +140,21 @@ export async function consumeWebAuthnChallenge(input: {
   type: "REGISTRATION" | "AUTHENTICATION";
   userId?: string;
 }): Promise<{ challenge: string; userId: string | null } | null> {
-  const record = await prisma.webAuthnChallenge.findUnique({
-    where: { id: input.challengeId },
-  });
-
-  if (!record) return null;
-
-  // Uso único: remove imediatamente mesmo se expirado ou inválido
-  await prisma.webAuthnChallenge
-    .delete({ where: { id: record.id } })
-    .catch(() => {});
+  // Uso único atômico: delete direto garante que apenas uma requisição consiga consumir o challenge
+  let record: {
+    id: string;
+    challenge: string;
+    type: string;
+    userId: string | null;
+    expiresAt: Date;
+  };
+  try {
+    record = await prisma.webAuthnChallenge.delete({
+      where: { id: input.challengeId },
+    });
+  } catch {
+    return null;
+  }
 
   if (record.type !== input.type) return null;
   if (record.expiresAt < new Date()) return null;

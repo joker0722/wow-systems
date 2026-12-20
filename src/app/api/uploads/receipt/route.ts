@@ -4,10 +4,11 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import { put } from "@vercel/blob";
 import { requireAuth } from "@/lib/auth";
+import { consumeDistributedRateLimit } from "@/lib/rate-limit";
 import { detectReceiptMagicBytes, validateSameOrigin } from "@/lib/security";
 
 const MAX_RECEIPT_BYTES = 4 * 1024 * 1024; // 4 MB (compatível com limite 4.5 MB de Functions da Vercel)
-const UPLOAD_DIR = path.join(process.cwd(), "public", "uploads", "comprovantes");
+const UPLOAD_DIR = path.join(process.cwd(), "storage", "comprovantes");
 
 function shouldUseVercelBlob(): boolean {
   return Boolean(process.env.BLOB_READ_WRITE_TOKEN || process.env.BLOB_STORE_ID);
@@ -20,6 +21,18 @@ export async function POST(request: NextRequest) {
 
   const auth = await requireAuth();
   if (auth.error) return auth.error;
+
+  const bucket = await consumeDistributedRateLimit({
+    key: `upload-receipt:${auth.user.id}`,
+    limit: 20,
+    windowMs: 10 * 60_000,
+  });
+  if (!bucket.allowed) {
+    return NextResponse.json(
+      { error: `Muitos envios de comprovante em sequência. Aguarde ${bucket.retryAfterSeconds}s.` },
+      { status: 429 }
+    );
+  }
 
   let formData: FormData;
   try {

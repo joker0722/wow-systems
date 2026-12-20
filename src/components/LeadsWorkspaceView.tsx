@@ -7,9 +7,11 @@ import {
   CalendarClock,
   CheckCircle2,
   Clock,
+  Columns3,
   DollarSign,
   Flame,
   Hand,
+  LayoutList,
   MapPin,
   Sparkles,
   Target,
@@ -94,6 +96,7 @@ export function LeadsWorkspaceView({
   onOpenQuickCadence,
 }: LeadsWorkspaceViewProps) {
   const [sortBy, setSortBy] = useState<"recent" | "score">("recent");
+  const [viewMode, setViewMode] = useState<"list" | "kanban">("list");
 
   const goalPct =
     kpis.dailyGoal > 0
@@ -400,16 +403,74 @@ export function LeadsWorkspaceView({
         </section>
       )}
 
-      {/* Lista de Leads: Cards empilhados no Mobile + Tabela limpa no Desktop */}
+      {/* Alerta de Central de Retornos do Dia (Follow-ups vencidos ou para hoje) */}
+      {mode === "mine" && followUpsDueLocalCount > 0 && mineFilter !== "follow_ups" && (
+        <section className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-amber-brand/40 bg-amber-brand/10 px-4 py-3 sm:px-5">
+          <div className="flex items-center gap-2.5">
+            <CalendarClock className="h-4 w-4 shrink-0 text-amber-brand" />
+            <p className="text-xs font-medium text-ink">
+              Você tem{" "}
+              <strong className="font-mono font-bold text-amber-brand">
+                {followUpsDueLocalCount}
+              </strong>{" "}
+              retorno{followUpsDueLocalCount === 1 ? "" : "s"} agendado
+              {followUpsDueLocalCount === 1 ? "" : "s"} para hoje ou atrasado
+              {followUpsDueLocalCount === 1 ? "" : "s"}.
+            </p>
+          </div>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => onChangeMineFilter("follow_ups")}
+              className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-amber-brand px-3 text-xs font-semibold text-neutral-950 transition-opacity hover:opacity-90"
+            >
+              Ver agenda de retornos
+            </button>
+          </div>
+        </section>
+      )}
+
+      {/* Lista de Leads: Cards empilhados no Mobile + Tabela limpa no Desktop + Visão Kanban */}
       <section className="wow-panel overflow-hidden rounded-2xl border border-subtle bg-surface">
-        <div className="flex items-center justify-between gap-3 border-b border-subtle px-4 py-3.5 sm:px-5">
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-subtle px-4 py-3.5 sm:px-5">
           <div>
             <h2 className="font-display text-sm font-semibold text-ink">
               Carteira de empresas
             </h2>
             <p className="text-xs text-ink-muted">
-              {displayedLeads.length} empresa{displayedLeads.length === 1 ? "" : "s"}. Toque em qualquer linha para abrir a ficha completa.
+              {displayedLeads.length} empresa{displayedLeads.length === 1 ? "" : "s"}. Toque em qualquer item para abrir a ficha completa.
             </p>
+          </div>
+
+          <div
+            role="group"
+            aria-label="Modo de visualização"
+            className="inline-flex items-center rounded-lg border border-subtle bg-canvas p-0.5"
+          >
+            <button
+              type="button"
+              onClick={() => setViewMode("list")}
+              className={`inline-flex h-7 items-center gap-1.5 rounded-md px-2.5 text-[11px] font-semibold transition-colors ${
+                viewMode === "list"
+                  ? "bg-crimson text-on-accent"
+                  : "text-ink-secondary hover:text-ink"
+              }`}
+            >
+              <LayoutList className="h-3.5 w-3.5" />
+              Lista
+            </button>
+            <button
+              type="button"
+              onClick={() => setViewMode("kanban")}
+              className={`inline-flex h-7 items-center gap-1.5 rounded-md px-2.5 text-[11px] font-semibold transition-colors ${
+                viewMode === "kanban"
+                  ? "bg-crimson text-on-accent"
+                  : "text-ink-secondary hover:text-ink"
+              }`}
+            >
+              <Columns3 className="h-3.5 w-3.5" />
+              Funil Kanban
+            </button>
           </div>
         </div>
 
@@ -446,6 +507,150 @@ export function LeadsWorkspaceView({
                   ? `Buscar leads em ${selectedState} com IA`
                   : "Buscar mais leads com IA"}
             </button>
+          </div>
+        ) : viewMode === "kanban" ? (
+          <div className="grid grid-cols-1 gap-3 p-4 md:grid-cols-2 xl:grid-cols-4">
+            {(
+              [
+                {
+                  id: "open",
+                  title: "Novos / Em Atendimento",
+                  accent: "border-subtle",
+                  items: displayedLeads.filter(
+                    (l) => l.status === "DISPONIVEL" || l.status === "EM_ATENDIMENTO"
+                  ),
+                },
+                {
+                  id: "contacted",
+                  title: "Contatados",
+                  accent: "border-amber-brand/40",
+                  items: displayedLeads.filter((l) => l.status === "CONTATADO"),
+                },
+                {
+                  id: "negotiation",
+                  title: "Em Negociação",
+                  accent: "border-crimson/40",
+                  items: displayedLeads.filter((l) => l.status === "NEGOCIACAO"),
+                },
+                {
+                  id: "done",
+                  title: "Fechados / Perdidos",
+                  accent: "border-emerald-brand/40",
+                  items: displayedLeads.filter(
+                    (l) => l.status === "FECHADO" || l.status === "PERDIDO"
+                  ),
+                },
+              ] as const
+            ).map((col) => (
+              <div
+                key={col.id}
+                className={`flex flex-col rounded-xl border ${col.accent} bg-canvas/70`}
+              >
+                <div className="flex items-center justify-between border-b border-subtle px-3 py-2.5">
+                  <span className="text-xs font-semibold text-ink">{col.title}</span>
+                  <span className="rounded-md bg-elevated px-2 py-0.5 font-mono text-[11px] font-semibold text-ink-secondary tabular-nums">
+                    {col.items.length}
+                  </span>
+                </div>
+                <div className="max-h-[62dvh] space-y-2 overflow-y-auto p-2.5">
+                  {col.items.length === 0 ? (
+                    <p className="py-6 text-center text-[11px] text-ink-muted">
+                      Sem leads nesta etapa
+                    </p>
+                  ) : (
+                    col.items.map((lead) => {
+                      const scoreInfo = computeLeadScore(lead);
+                      const followState = getFollowUpState(lead.nextFollowUpAt, lead.status);
+                      const isMine = lead.assignedToId === user.id;
+                      const isFree = lead.status === "DISPONIVEL";
+                      const phoneInfo = classifyBrazilianPhone(lead.phone);
+                      return (
+                        <div
+                          key={lead.id}
+                          onClick={() => onSelectLead(lead)}
+                          className={`cursor-pointer space-y-2 rounded-xl border bg-surface p-3 transition-colors hover:border-strong ${
+                            selectedLeadId === lead.id
+                              ? "border-crimson"
+                              : "border-subtle"
+                          }`}
+                        >
+                          <div className="flex items-start justify-between gap-2">
+                            <span className="line-clamp-2 text-xs font-semibold text-ink">
+                              {lead.companyName}
+                            </span>
+                            <span className="shrink-0 rounded bg-elevated px-1.5 py-0.5 font-mono text-[10px] font-semibold text-ink-secondary tabular-nums">
+                              {scoreInfo.score}
+                            </span>
+                          </div>
+                          <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-ink-muted">
+                            <span className="truncate">{lead.niche}</span>
+                            <span>·</span>
+                            <span>
+                              {lead.city}/{lead.state}
+                            </span>
+                          </div>
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <span
+                              className={`rounded px-1.5 py-0.5 font-mono text-[10px] ${
+                                phoneInfo.type === "MOBILE"
+                                  ? "bg-emerald-brand/15 text-emerald-brand"
+                                  : "bg-elevated text-ink-muted"
+                              }`}
+                            >
+                              {phoneInfo.type === "MOBILE" ? "WhatsApp" : "Fixo"}
+                            </span>
+                            {followState && (
+                              <span
+                                className={`rounded px-1.5 py-0.5 text-[10px] font-semibold ${
+                                  followState === "overdue"
+                                    ? "bg-danger-brand/15 text-danger-brand"
+                                    : followState === "today"
+                                      ? "bg-amber-brand/15 text-amber-brand"
+                                      : "bg-elevated text-ink-secondary"
+                                }`}
+                              >
+                                {formatFollowUpShort(lead.nextFollowUpAt)}
+                              </span>
+                            )}
+                          </div>
+                          <div
+                            className="flex items-center gap-1.5 pt-1"
+                            onClick={(e) => e.stopPropagation()}
+                          >
+                            {isFree ? (
+                              <button
+                                type="button"
+                                disabled={claimingId === lead.id}
+                                onClick={() => void onClaimLead(lead)}
+                                className="h-7 flex-1 rounded-lg bg-crimson px-2 text-[11px] font-semibold text-on-accent hover:bg-crimson-hover disabled:opacity-50"
+                              >
+                                {claimingId === lead.id ? "Assumindo…" : "Assumir"}
+                              </button>
+                            ) : (isMine || user.role === "ADMIN") &&
+                              lead.status !== "FECHADO" ? (
+                              <button
+                                type="button"
+                                onClick={() => onOpenCloseSale(lead)}
+                                className="h-7 flex-1 rounded-lg bg-emerald-brand/20 px-2 text-[11px] font-semibold text-emerald-brand hover:bg-emerald-brand/30"
+                              >
+                                Fechar venda
+                              </button>
+                            ) : null}
+                            <button
+                              type="button"
+                              onClick={() => onSelectLead(lead)}
+                              className="h-7 rounded-lg border border-subtle bg-canvas px-2 text-[11px] font-medium text-ink-secondary hover:text-ink"
+                            >
+                              Ficha
+                            </button>
+                          </div>
+                        </div>
+                      );
+                    })
+                  )}
+                </div>
+              </div>
+            ))}
           </div>
         ) : (
           <>

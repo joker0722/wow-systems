@@ -87,18 +87,33 @@ export async function registerFailedLoginAttempt(
       },
     });
 
-    const existing = await tx.ipRateLimit.findUnique({ where: { ip } });
+    // Garante existência da linha e faz lock pessimista (FOR UPDATE) para evitar lost updates concorrentes
+    await tx.ipRateLimit.upsert({
+      where: { ip },
+      update: {},
+      create: {
+        ip,
+        failedAttempts: 0,
+        windowStart: now,
+        lockedUntil: null,
+        strikeCount: 0,
+      },
+    });
 
+    const lockedRows = await tx.$queryRaw<
+      Array<{
+        id: string;
+        ip: string;
+        failedAttempts: number;
+        windowStart: Date;
+        lockedUntil: Date | null;
+        strikeCount: number;
+      }>
+    >`SELECT "id", "ip", "failedAttempts", "windowStart", "lockedUntil", "strikeCount" FROM "IpRateLimit" WHERE "ip" = ${ip} FOR UPDATE`;
+
+    const existing = lockedRows[0];
     if (!existing) {
-      return tx.ipRateLimit.create({
-        data: {
-          ip,
-          failedAttempts: 1,
-          windowStart: now,
-          lockedUntil: null,
-          strikeCount: 0,
-        },
-      });
+      return tx.ipRateLimit.findUniqueOrThrow({ where: { ip } });
     }
 
     // Se já está bloqueado, mantém bloqueio atual
@@ -106,9 +121,9 @@ export async function registerFailedLoginAttempt(
       return existing;
     }
 
-    const windowExpired = now.getTime() - existing.windowStart.getTime() >= WINDOW_MS;
+    const windowExpired = now.getTime() - new Date(existing.windowStart).getTime() >= WINDOW_MS;
     const nextAttempts = windowExpired ? 1 : existing.failedAttempts + 1;
-    const nextWindowStart = windowExpired ? now : existing.windowStart;
+    const nextWindowStart = windowExpired ? now : new Date(existing.windowStart);
 
     if (nextAttempts >= MAX_FAILED_ATTEMPTS_PER_MINUTE) {
       const nextStrike = existing.strikeCount + 1;
@@ -213,4 +228,66 @@ export async function unlockIpByAdmin(ip: string): Promise<void> {
       windowStart: new Date(),
     },
   });
+}
+
+/**
+ * Rate-limit distribuído em PostgreSQL (compartilhado entre instâncias Serverless na Vercel).
+ * Usa chaves prefixadas ("bucket:...") em IpRateLimit (filtradas no painel de IPs do Admin).
+ */
+export async function consumeDistributedRateLimit(input: {
+  key: string;
+  limit: number;
+  windowMs: number;
+}): Promise<{ allowed: boolean; retryAfterSeconds: number; remaining: number }> {
+  const bucketKey = `bucket:${input.key}`.slice(0, 120);
+  const now = new Date();
+
+  try {
+    return await prisma.$transaction(async (tx) => {
+      await tx.ipRateLimit.upsert({
+        where: { ip: bucketKey },
+        update: {},
+        create: {
+          ip: bucketKey,
+          failedAttempts: 0,
+          windowStart: now,
+          lockedUntil: null,
+          strikeCount: 0,
+        },
+      });
+
+      const rows = await tx.$queryRaw<
+        Array<{ failedAttempts: number; windowStart: Date }>
+      >`SELECT "failedAttempts", "windowStart" FROM "IpRateLimit" WHERE "ip" = ${bucketKey} FOR UPDATE`;
+
+      const current = rows[0];
+      const windowStartMs = current ? new Date(current.windowStart).getTime() : now.getTime();
+      const elapsed = now.getTime() - windowStartMs;
+      const expired = elapsed >= input.windowMs;
+      const count = expired ? 0 : (current?.failedAttempts ?? 0);
+
+      if (count >= input.limit) {
+        const retryAfterSeconds = Math.max(1, Math.ceil((input.windowMs - elapsed) / 1000));
+        return { allowed: false, retryAfterSeconds, remaining: 0 };
+      }
+
+      const nextCount = count + 1;
+      await tx.ipRateLimit.update({
+        where: { ip: bucketKey },
+        data: {
+          failedAttempts: nextCount,
+          windowStart: expired ? now : new Date(windowStartMs),
+        },
+      });
+
+      return {
+        allowed: true,
+        retryAfterSeconds: 0,
+        remaining: Math.max(0, input.limit - nextCount),
+      };
+    });
+  } catch {
+    // Em falha transitória de banco, não derruba a operação legítima
+    return { allowed: true, retryAfterSeconds: 0, remaining: input.limit };
+  }
 }

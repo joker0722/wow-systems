@@ -2,7 +2,10 @@ import { NextRequest, NextResponse } from "next/server";
 import { generateAuthenticationOptions } from "@simplewebauthn/server";
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
-import { getIpRateLimitStatus } from "@/lib/rate-limit";
+import {
+  consumeDistributedRateLimit,
+  getIpRateLimitStatus,
+} from "@/lib/rate-limit";
 import { extractClientIp, validateSameOrigin } from "@/lib/security";
 import {
   createWebAuthnChallenge,
@@ -27,6 +30,18 @@ export async function POST(request: NextRequest) {
         error: "Acesso temporariamente bloqueado por excesso de tentativas.",
         rateLimit: currentLimit,
       },
+      { status: 429 }
+    );
+  }
+
+  const bucket = await consumeDistributedRateLimit({
+    key: `webauthn-opt:${ip}`,
+    limit: 20,
+    windowMs: 60_000,
+  });
+  if (!bucket.allowed) {
+    return NextResponse.json(
+      { error: `Muitas solicitações de desbloqueio. Aguarde ${bucket.retryAfterSeconds}s.` },
       { status: 429 }
     );
   }

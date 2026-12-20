@@ -26,6 +26,7 @@ import {
   X,
 } from "lucide-react";
 import { BRAND_ACCESS_META, getBrandMeta } from "@/lib/brand";
+import { copyToClipboardSafe } from "@/lib/client-utils";
 import {
   BR_STATES_META,
   formatBRL,
@@ -96,9 +97,10 @@ export function AdminPanelView({
   const [copiedPin, setCopiedPin] = useState(false);
 
   useEffect(() => {
-    if (!canManageBothBrands) {
+    if (!canManageBothBrands || newBrandAccess !== "BOTH") {
       setNewBrandAccess(activeBrand);
     }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [activeBrand, canManageBothBrands]);
 
   // Modais de redefinição de senha (PIN) e exclusão de usuário (somente Admin)
@@ -156,6 +158,11 @@ export function AdminPanelView({
   const [geminiModel, setGeminiModel] = useState<string>(
     aiStatus?.model || "auto"
   );
+  useEffect(() => {
+    if (aiStatus?.model) {
+      setGeminiModel(aiStatus.model);
+    }
+  }, [aiStatus?.model]);
   const [placesKeyInput, setPlacesKeyInput] = useState("");
   const [savingAi, setSavingAi] = useState(false);
 
@@ -677,9 +684,13 @@ export function AdminPanelView({
           <button
             type="button"
             onClick={async () => {
-              await navigator.clipboard.writeText(revealedPin.pin);
-              setCopiedPin(true);
-              setTimeout(() => setCopiedPin(false), 1600);
+              const ok = await copyToClipboardSafe(revealedPin.pin);
+              if (ok) {
+                setCopiedPin(true);
+                setTimeout(() => setCopiedPin(false), 1600);
+              } else {
+                onNotify("Não foi possível copiar o PIN.", "error");
+              }
             }}
             className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-emerald-brand px-3.5 text-xs font-semibold text-ink"
           >

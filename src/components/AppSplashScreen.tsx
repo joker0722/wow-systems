@@ -9,6 +9,14 @@ export function AppSplashScreen() {
   const [unmounted, setUnmounted] = useState(false);
 
   useEffect(() => {
+    // Nunca exibe splash screen do CRM em links públicos enviados para clientes (/proposta e /preview)
+    const pathname = window.location.pathname || "";
+    if (pathname.startsWith("/proposta/") || pathname.startsWith("/preview/")) {
+      setUnmounted(true);
+      document.documentElement.classList.add("wow-splash-skip");
+      return;
+    }
+
     let alreadySeen = false;
     try {
       alreadySeen = window.sessionStorage.getItem(SPLASH_SESSION_KEY) === "1";

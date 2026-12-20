@@ -1,5 +1,5 @@
 import { classifyBrazilianPhone } from "@/lib/constants";
-import { normalizePhoneDigits } from "@/lib/security";
+import { normalizePhoneDigits, sanitizeOptionalUrl } from "@/lib/security";
 import type { DiscoveredLeadCandidate } from "@/types/crm";
 
 type OsmTagFilter = {
@@ -229,7 +229,16 @@ export async function searchOsmRealLeads(params: {
       .join("");
 
     const query = `[out:json][timeout:18];(${clauses});out center tags 260;`;
-    const elements = await runOverpassQuery(query);
+    let elements: OverpassElement[] = [];
+    try {
+      elements = await runOverpassQuery(query);
+    } catch (err) {
+      if (collected.length > 0) {
+        // Preserva os leads já coletados das cidades anteriores em caso de timeout parcial
+        continue;
+      }
+      throw err;
+    }
 
     for (const el of elements) {
       const tags = el.tags ?? {};
@@ -237,13 +246,13 @@ export async function searchOsmRealLeads(params: {
       if (!companyName || companyName.length < 2) continue;
       if (seen.has(companyName.toLowerCase())) continue;
 
-      const rawWebsite = tags.website || tags["contact:website"] || tags.url || "";
-      const websiteUrl =
-        rawWebsite.trim() && /^https?:\/\//i.test(rawWebsite.trim())
-          ? rawWebsite.trim().slice(0, 500)
-          : rawWebsite.trim()
-            ? `https://${rawWebsite.trim()}`.slice(0, 500)
-            : null;
+      const rawWebsite = (tags.website || tags["contact:website"] || tags.url || "").trim();
+      const candidateWebsite = rawWebsite
+        ? /^https?:\/\//i.test(rawWebsite)
+          ? rawWebsite.slice(0, 500)
+          : `https://${rawWebsite}`.slice(0, 500)
+        : null;
+      const websiteUrl = sanitizeOptionalUrl(candidateWebsite);
       const hasWebsite = Boolean(websiteUrl);
 
       if (params.onlyWithoutSite && hasWebsite) continue;

@@ -146,6 +146,7 @@
   --color-ink-secondary: var(--text-secondary);
   --color-ink-muted: var(--text-muted);
   --color-on-accent: var(--text-on-accent);
+  --color-on-status: var(--text-on-status);
   --color-emerald-brand: var(--status-emerald);
   --color-amber-brand: var(--status-amber);
   --color-danger-brand: var(--status-danger);
@@ -197,15 +198,25 @@ body {
   box-shadow: var(--cta-shadow);
 }
 
-/* Garante alto contraste em botões/badges sólidos nos dois temas e nas duas marcas */
+/* Garante alto contraste WCAG AA em botões/badges sólidos nos dois temas e nas duas marcas */
 .bg-crimson.text-ink,
 .bg-crimson.text-on-accent {
   color: var(--text-on-accent);
 }
 
 .bg-emerald-brand.text-ink,
-.bg-danger-brand.text-ink {
+.bg-emerald-brand.text-on-accent,
+.bg-emerald-brand.text-on-status,
+.bg-danger-brand.text-ink,
+.bg-danger-brand.text-on-accent,
+.bg-danger-brand.text-on-status {
   color: var(--text-on-status);
+}
+
+.bg-amber-brand.text-ink,
+.bg-amber-brand.text-on-accent,
+.bg-amber-brand.text-white {
+  color: #09090B;
 }
 
 *:focus-visible {

@@ -3,11 +3,10 @@ import { prisma } from "@/lib/prisma";
 import { requireAuth } from "@/lib/auth";
 import { getBrandMeta } from "@/lib/brand";
 import { PAYMENT_METHOD_LABELS } from "@/lib/constants";
+import { sanitizeCsvText } from "@/lib/security";
 
 function csvCell(value: string | number | null | undefined): string {
-  const raw = String(value ?? "").replace(/\r?\n/g, " ");
-  // Protege contra CSV Formula Injection (=, +, -, @)
-  const safe = /^[=+\-@]/.test(raw) ? `'${raw}` : raw;
+  const safe = sanitizeCsvText(String(value ?? ""));
   return `"${safe.replace(/"/g, '""')}"`;
 }
 
@@ -85,6 +84,7 @@ export async function GET() {
     headers: {
       "Content-Type": "text/csv; charset=utf-8",
       "Content-Disposition": `attachment; filename="${filePrefix}-${stamp}.csv"`,
+      "X-Content-Type-Options": "nosniff",
       "Cache-Control": "no-store",
     },
   });

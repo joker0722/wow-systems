@@ -7,7 +7,7 @@ export default function PreviewNotFoundPage() {
       code="404"
       badge="Esboço indisponível"
       title="Este esboço não foi encontrado"
-      description="O link de visualização prévia pode ter sido removido ou digitado incorretamente. Solicite um novo link atualizado à equipe WOW Systems ou volte para a página inicial."
+      description="O link de visualização prévia pode ter sido removido ou digitado incorretamente. Solicite um novo link atualizado à nossa equipe ou volte para a página inicial."
       icon="not-found"
       tone="amber"
     />

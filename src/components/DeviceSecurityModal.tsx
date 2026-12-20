@@ -19,6 +19,7 @@ import {
   formatWebAuthnError,
   saveDeviceHint,
 } from "@/lib/device-auth-client";
+import { useModalBehavior } from "@/lib/client-utils";
 import type { SavedDeviceHint } from "@/lib/device-auth-client";
 import type { CurrentUser, DeviceCredentialItem } from "@/types/crm";
 
@@ -52,6 +53,9 @@ export function DeviceSecurityModal({
   const [deviceLabel, setDeviceLabel] = useState("");
   const [registering, setRegistering] = useState(false);
   const [removingId, setRemovingId] = useState<string | null>(null);
+  const [revokingSessions, setRevokingSessions] = useState(false);
+
+  useModalBehavior(open, onClose);
 
   useEffect(() => {
     if (open) {
@@ -148,6 +152,27 @@ export function DeviceSecurityModal({
       onNotify("Erro de conexão ao remover dispositivo.", "error");
     } finally {
       setRemovingId(null);
+    }
+  };
+
+  const handleRevokeOtherSessions = async () => {
+    setRevokingSessions(true);
+    try {
+      const res = await fetch("/api/auth/sessions/revoke", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ keepCurrent: true }),
+      });
+      const data = (await res.json()) as { error?: string };
+      if (!res.ok) {
+        onNotify(data.error || "Não foi possível desconectar outras sessões.", "error");
+        return;
+      }
+      onNotify("Todas as outras sessões foram desconectadas imediatamente.");
+    } catch {
+      onNotify("Erro de conexão ao encerrar sessões.", "error");
+    } finally {
+      setRevokingSessions(false);
     }
   };
 
@@ -370,6 +395,28 @@ export function DeviceSecurityModal({
                 })}
               </div>
             )}
+          </div>
+
+          <div className="rounded-xl border border-subtle bg-canvas p-4">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <h3 className="text-xs font-semibold text-ink">
+                  Sessões ativas em outros navegadores
+                </h3>
+                <p className="mt-0.5 text-[11px] text-ink-muted">
+                  Invalida imediatamente qualquer cookie de sessão antigo mantendo apenas este aparelho conectado.
+                </p>
+              </div>
+              <button
+                type="button"
+                disabled={revokingSessions}
+                onClick={() => void handleRevokeOtherSessions()}
+                className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-lg border border-danger-brand/40 bg-danger-brand/10 px-3 text-xs font-semibold text-danger-brand transition-colors hover:bg-danger-brand/20 disabled:opacity-50"
+              >
+                <ShieldCheck className="h-3.5 w-3.5" />
+                {revokingSessions ? "Encerrando…" : "Desconectar outros aparelhos"}
+              </button>
+            </div>
           </div>
         </div>
       </div>

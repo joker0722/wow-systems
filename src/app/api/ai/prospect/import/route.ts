@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { requireAuth } from "@/lib/auth";
+import { consumeDistributedRateLimit } from "@/lib/rate-limit";
 import {
   normalizePhoneDigits,
   sanitizeOptionalUrl,
@@ -38,6 +39,18 @@ export async function POST(request: NextRequest) {
   const auth = await requireAuth();
   if (auth.error) return auth.error;
 
+  const bucket = await consumeDistributedRateLimit({
+    key: `prospect-import:${auth.user.id}`,
+    limit: 20,
+    windowMs: 60_000,
+  });
+  if (!bucket.allowed) {
+    return NextResponse.json(
+      { error: `Muitas importações em sequência. Aguarde ${bucket.retryAfterSeconds}s.` },
+      { status: 429 }
+    );
+  }
+
   let body: unknown;
   try {
     body = await request.json();
@@ -58,9 +71,11 @@ export async function POST(request: NextRequest) {
   let imported = 0;
   let skippedDuplicates = 0;
 
+  const rowsToInsert = [];
+
   for (const item of parsed.data.leads) {
-    const phone = normalizePhoneDigits(item.phone) || "0000000000";
-    const dedupePhone = normalizeDedupePhone(phone);
+    const phone = normalizePhoneDigits(item.phone);
+    const dedupePhone = phone.length >= 8 ? normalizeDedupePhone(phone) : "";
     const dedupeCompany = normalizeDedupeCompanyKey(item.companyName, item.city, item.state);
 
     if ((dedupePhone && dedupe.phones.has(dedupePhone)) || dedupe.companies.has(dedupeCompany)) {
@@ -73,32 +88,34 @@ export async function POST(request: NextRequest) {
       sanitizeOptionalUrl(item.googleMapsUrl) ??
       `https://maps.google.com/?q=${encodeURIComponent(`${item.companyName} ${item.city} ${item.state}`)}`;
 
-    await prisma.lead.create({
-      data: {
-        brand,
-        companyName: item.companyName,
-        niche: item.niche,
-        phone,
-        city: item.city,
-        state: item.state,
-        address: item.address || null,
-        googleMapsUrl,
-        websiteUrl,
-        hasWebsite: Boolean(websiteUrl),
-        difficulties: JSON.stringify(
-          item.difficulties.length > 0
-            ? item.difficulties
-            : websiteUrl
-              ? ["Site Antigo / Lento"]
-              : ["Não possui site"]
-        ),
-        notes: item.notes || "Descoberto via Prospecção Inteligente.",
-        status: "DISPONIVEL",
-      },
+    rowsToInsert.push({
+      brand,
+      companyName: item.companyName,
+      niche: item.niche,
+      phone,
+      city: item.city,
+      state: item.state,
+      address: item.address || null,
+      googleMapsUrl,
+      websiteUrl,
+      hasWebsite: Boolean(websiteUrl),
+      difficulties: JSON.stringify(
+        item.difficulties.length > 0
+          ? item.difficulties
+          : websiteUrl
+            ? ["Site Antigo / Lento"]
+            : ["Não possui site"]
+      ),
+      notes: item.notes || "Descoberto via Prospecção Inteligente.",
+      status: "DISPONIVEL",
     });
     if (dedupePhone) dedupe.phones.add(dedupePhone);
     dedupe.companies.add(dedupeCompany);
     imported++;
+  }
+
+  if (rowsToInsert.length > 0) {
+    await prisma.lead.createMany({ data: rowsToInsert });
   }
 
   return NextResponse.json({ imported, skippedDuplicates }, { status: 201 });

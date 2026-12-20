@@ -88,8 +88,27 @@ import type {
 
 type WorkspaceShellProps = {
   initialUser: CurrentUser;
+  initialLocked?: boolean;
   initialRateLimit: RateLimitInfo;
 };
+
+function clearAllWorkspaceSnapshots(): void {
+  if (typeof window === "undefined") return;
+  try {
+    const keysToRemove: string[] = [];
+    for (let i = 0; i < window.sessionStorage.length; i++) {
+      const key = window.sessionStorage.key(i);
+      if (key && key.startsWith("wow_workspace_session_")) {
+        keysToRemove.push(key);
+      }
+    }
+    for (const k of keysToRemove) {
+      window.sessionStorage.removeItem(k);
+    }
+  } catch {
+    // ignora em contextos restritos
+  }
+}
 
 const EMPTY_KPIS: WorkspaceKpis = {
   freeLeadsCount: 0,
@@ -129,7 +148,11 @@ type WorkspaceSessionSnapshot = {
   scrollY: number;
 };
 
-export function WorkspaceShell({ initialUser, initialRateLimit }: WorkspaceShellProps) {
+export function WorkspaceShell({
+  initialUser,
+  initialLocked = false,
+  initialRateLimit,
+}: WorkspaceShellProps) {
   const router = useRouter();
   const [user, setUser] = useState<CurrentUser>(initialUser);
   const [switchingBrand, setSwitchingBrand] = useState(false);
@@ -203,8 +226,11 @@ export function WorkspaceShell({ initialUser, initialRateLimit }: WorkspaceShell
   const [savedDevice, setSavedDevice] = useState<SavedDeviceHint | null>(null);
   const [deviceModalOpen, setDeviceModalOpen] = useState(false);
   const [bioPromptDismissed, setBioPromptDismissed] = useState(true);
-  const [lockReason, setLockReason] = useState<"manual" | "inactivity" | null>(null);
+  const [lockReason, setLockReason] = useState<"manual" | "inactivity" | null>(
+    initialLocked ? "manual" : null
+  );
   const lastActivityTouchRef = useRef<number>(0);
+  const leadsAbortRef = useRef<AbortController | null>(null);
 
   const cityPopoverRef = useRef<HTMLDivElement | null>(null);
   const searchInputRef = useRef<HTMLInputElement | null>(null);
@@ -282,23 +308,35 @@ export function WorkspaceShell({ initialUser, initialRateLimit }: WorkspaceShell
       userDevices.some((d) => d.credentialId === savedDevice.credentialId)
   );
 
+  const triggerServerLock = useCallback((reason: "manual" | "inactivity") => {
+    writeAppLockedState(reason);
+    clearAllWorkspaceSnapshots();
+    setLockReason(reason);
+    setMobileMenuOpen(false);
+    // Marca o cookie HttpOnly como bloqueado no servidor (423 Locked em todas as APIs do CRM)
+    void fetch("/api/auth/lock", { method: "POST", keepalive: true }).catch(() => {});
+  }, []);
+
   // Restaura bloqueio persistido e monitora inatividade de 15 min (sem travar ao ir rápido ao WhatsApp)
   useEffect(() => {
+    if (lockReason) {
+      clearAllWorkspaceSnapshots();
+      return;
+    }
+
     if (!isCurrentDeviceProtected) {
-      setLockReason(null);
       return;
     }
 
     const storedLock = readAppLockedState();
     if (storedLock) {
-      setLockReason(storedLock);
+      triggerServerLock(storedLock);
       return;
     }
 
     const lastAct = readLastActivity();
     if (lastAct && Date.now() - lastAct >= INACTIVITY_LOCK_MS) {
-      writeAppLockedState("inactivity");
-      setLockReason("inactivity");
+      triggerServerLock("inactivity");
       return;
     }
 
@@ -316,8 +354,7 @@ export function WorkspaceShell({ initialUser, initialRateLimit }: WorkspaceShell
     const checkInactivity = () => {
       const savedTs = readLastActivity() ?? lastActivityTouchRef.current;
       if (Date.now() - savedTs >= INACTIVITY_LOCK_MS) {
-        writeAppLockedState("inactivity");
-        setLockReason("inactivity");
+        triggerServerLock("inactivity");
       }
     };
 
@@ -342,13 +379,11 @@ export function WorkspaceShell({ initialUser, initialRateLimit }: WorkspaceShell
       document.removeEventListener("visibilitychange", onVisibility);
       window.clearInterval(interval);
     };
-  }, [isCurrentDeviceProtected, lockReason]);
+  }, [isCurrentDeviceProtected, lockReason, triggerServerLock]);
 
   const handleLockNow = () => {
     if (!isCurrentDeviceProtected) return;
-    writeAppLockedState("manual");
-    setLockReason("manual");
-    setMobileMenuOpen(false);
+    triggerServerLock("manual");
   };
 
   useEffect(() => {
@@ -390,6 +425,7 @@ export function WorkspaceShell({ initialUser, initialRateLimit }: WorkspaceShell
       }
     };
     const onKeyDown = (e: KeyboardEvent) => {
+      if (lockReason) return;
       if (e.key === "Escape") {
         setCityDropdownOpen(false);
         setClosingSaleLead(null);
@@ -411,7 +447,7 @@ export function WorkspaceShell({ initialUser, initialRateLimit }: WorkspaceShell
       document.removeEventListener("mousedown", onDocClick);
       document.removeEventListener("keydown", onKeyDown);
     };
-  }, []);
+  }, [lockReason]);
 
   const currentLeadsQueryKey = useMemo(() => {
     const scope =
@@ -503,6 +539,12 @@ export function WorkspaceShell({ initialUser, initialRateLimit }: WorkspaceShell
   }, [sessionStorageKey]);
 
   const fetchLeads = useCallback(async () => {
+    if (leadsAbortRef.current) {
+      leadsAbortRef.current.abort();
+    }
+    const controller = new AbortController();
+    leadsAbortRef.current = controller;
+
     if (!hasLoadedLeadsOnceRef.current) {
       setLeadsLoading(true);
     }
@@ -526,9 +568,16 @@ export function WorkspaceShell({ initialUser, initialRateLimit }: WorkspaceShell
       }
       if (debouncedQuery) params.set("q", debouncedQuery);
 
-      const res = await fetch(`/api/leads?${params.toString()}`, { cache: "no-store" });
+      const res = await fetch(`/api/leads?${params.toString()}`, {
+        cache: "no-store",
+        signal: controller.signal,
+      });
       if (res.status === 401) {
         router.replace("/login");
+        return;
+      }
+      if (res.status === 423) {
+        setLockReason("manual");
         return;
       }
       if (!res.ok) return;
@@ -542,14 +591,22 @@ export function WorkspaceShell({ initialUser, initialRateLimit }: WorkspaceShell
         };
       };
 
+      if (controller.signal.aborted) return;
+
       hasLoadedLeadsOnceRef.current = true;
       lastFetchedLeadsKeyRef.current = currentLeadsQueryKey;
       setLeads(data.leads);
       setKpis(data.kpis);
       setLocations(data.facets.locations);
       setNiches(data.facets.niches);
+    } catch (err) {
+      if (err instanceof DOMException && err.name === "AbortError") {
+        return;
+      }
     } finally {
-      setLeadsLoading(false);
+      if (!controller.signal.aborted) {
+        setLeadsLoading(false);
+      }
     }
   }, [
     activeNav,
@@ -1051,6 +1108,9 @@ export function WorkspaceShell({ initialUser, initialRateLimit }: WorkspaceShell
       setScripts([]);
       setSales([]);
       setSalesSummary(null);
+      setPreviews([]);
+      setReferences([]);
+      setSketchTargetLead(null);
       setKpis({ ...EMPTY_KPIS, dailyGoal: user.dailyGoal });
       setLeadsLoading(true);
 
@@ -1072,14 +1132,15 @@ export function WorkspaceShell({ initialUser, initialRateLimit }: WorkspaceShell
   const handleLogout = async () => {
     writeAppLockedState(null);
     setLockReason(null);
+    clearAllWorkspaceSnapshots();
     try {
-      window.sessionStorage.removeItem(sessionStorageKey);
+      await fetch("/api/auth/logout", { method: "POST" });
     } catch {
-      // ignora
+      // mesmo offline, redireciona para login
+    } finally {
+      router.replace("/login");
+      router.refresh();
     }
-    await fetch("/api/auth/logout", { method: "POST" });
-    router.replace("/login");
-    router.refresh();
   };
 
   const navItems: Array<{
@@ -1345,8 +1406,34 @@ export function WorkspaceShell({ initialUser, initialRateLimit }: WorkspaceShell
                 <Menu className="h-4 w-4" />
               </button>
 
-              <div className="lg:hidden">
+              <div className="flex items-center gap-2 lg:hidden">
                 <BrandLogo brand={user.activeBrand} compact onClick={handleGoHome} />
+                {user.brandAccess === "BOTH" && (
+                  <div
+                    role="group"
+                    aria-label="Alternar marca"
+                    className="inline-flex h-8 items-center rounded-lg border border-subtle bg-canvas p-0.5"
+                  >
+                    {(["WOW", "VENDRA"] as const).map((b) => {
+                      const active = user.activeBrand === b;
+                      return (
+                        <button
+                          key={b}
+                          type="button"
+                          disabled={switchingBrand}
+                          onClick={() => void handleSwitchBrand(b)}
+                          className={`h-7 rounded-md px-2 text-[10px] font-bold tracking-wide transition-colors ${
+                            active
+                              ? "bg-crimson text-on-accent"
+                              : "text-ink-muted hover:text-ink"
+                          }`}
+                        >
+                          {b === "WOW" ? "WOW" : "Vendra"}
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
               </div>
 
               {/* Filtros regionais visíveis direto no Desktop (Brasil inteiro: 27 estados + 5.570 cidades) */}
@@ -1833,14 +1920,17 @@ export function WorkspaceShell({ initialUser, initialRateLimit }: WorkspaceShell
       />
 
       {/* MODAL OBRIGATÓRIO DE FECHAMENTO */}
-      <CloseSaleModal
-        lead={closingSaleLead}
-        onClose={() => setClosingSaleLead(null)}
-        onSuccess={() => {
-          notify("Venda registrada com comprovante! Aguardando aprovação.");
-          void refreshAll();
-        }}
-      />
+      {closingSaleLead && (
+        <CloseSaleModal
+          key={closingSaleLead.id}
+          lead={closingSaleLead}
+          onClose={() => setClosingSaleLead(null)}
+          onSuccess={() => {
+            notify("Venda registrada com comprovante! Aguardando aprovação.");
+            void refreshAll();
+          }}
+        />
+      )}
 
       {/* MODAL DE SEGURANÇA & DISPOSITIVOS SALVOS */}
       <DeviceSecurityModal
@@ -1863,8 +1953,8 @@ export function WorkspaceShell({ initialUser, initialRateLimit }: WorkspaceShell
         onNotify={notify}
       />
 
-      {/* TELA DE BLOQUEIO DO DISPOSITIVO (MANUAL OU 15 MIN INATIVIDADE) */}
-      {lockReason && isCurrentDeviceProtected && savedDevice && (
+      {/* TELA DE BLOQUEIO DO DISPOSITIVO (SERVER-SIDE + MANUAL OU 15 MIN INATIVIDADE) */}
+      {lockReason && (
         <DeviceLockOverlay
           reason={lockReason}
           user={user}
@@ -1873,6 +1963,7 @@ export function WorkspaceShell({ initialUser, initialRateLimit }: WorkspaceShell
             setLockReason(null);
             lastActivityTouchRef.current = Date.now();
             touchLastActivity();
+            void refreshAll();
           }}
           onRevokedOrLogout={handleLogout}
         />

@@ -46,6 +46,7 @@ export async function GET() {
       orderBy: { createdAt: "desc" },
     }),
     prisma.proposal.findMany({
+      where: brandWhere,
       orderBy: { createdAt: "desc" },
     }),
   ]);

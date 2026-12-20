@@ -23,9 +23,11 @@ export async function GET() {
   if (auth.error) return auth.error;
 
   const references = await prisma.previewReference.findMany({
+    where: { brand: auth.user.activeBrand },
     orderBy: { createdAt: "desc" },
     select: {
       id: true,
+      brand: true,
       name: true,
       niche: true,
       description: true,
@@ -67,6 +69,7 @@ export async function POST(request: NextRequest) {
 
   const ref = await prisma.previewReference.create({
     data: {
+      brand: auth.user.activeBrand,
       name: parsed.data.name,
       niche: parsed.data.niche,
       description: parsed.data.description || null,
@@ -74,6 +77,7 @@ export async function POST(request: NextRequest) {
     },
     select: {
       id: true,
+      brand: true,
       name: true,
       niche: true,
       description: true,

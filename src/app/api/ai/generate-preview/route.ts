@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { requireAuth } from "@/lib/auth";
+import { normalizeBrandKey, userHasBrandAccess } from "@/lib/brand";
 import { SKETCH_STUDIO_ENABLED } from "@/lib/constants";
 import {
   checkUserAiRateLimit,
@@ -80,20 +81,20 @@ export async function POST(request: NextRequest) {
   }
 
   const data = parsed.data;
-  let referenceNotes: string | null = null;
-  if (data.referenceId) {
-    const ref = await prisma.previewReference.findUnique({
-      where: { id: data.referenceId },
-    });
-    if (ref) {
-      referenceNotes = `${ref.name} (${ref.niche}): ${ref.description || ""} ${ref.sourceHtml.slice(0, 800)}`;
-    }
-  }
+  let targetBrand = auth.user.activeBrand;
 
   if (data.leadId) {
     const lead = await prisma.lead.findUnique({ where: { id: data.leadId } });
+    if (!lead) {
+      return NextResponse.json({ error: "Lead vinculado não encontrado." }, { status: 404 });
+    }
+    if (!userHasBrandAccess(auth.user.brandAccess, lead.brand)) {
+      return NextResponse.json(
+        { error: "Sem permissão para gerar esboço para lead de outra marca." },
+        { status: 403 }
+      );
+    }
     if (
-      lead &&
       auth.user.role === "VENDEDOR" &&
       lead.status !== "DISPONIVEL" &&
       lead.assignedToId !== auth.user.id
@@ -102,6 +103,17 @@ export async function POST(request: NextRequest) {
         { error: "Sem permissão para gerar esboço para este lead." },
         { status: 403 }
       );
+    }
+    targetBrand = normalizeBrandKey(lead.brand);
+  }
+
+  let referenceNotes: string | null = null;
+  if (data.referenceId) {
+    const ref = await prisma.previewReference.findUnique({
+      where: { id: data.referenceId },
+    });
+    if (ref && userHasBrandAccess(auth.user.brandAccess, ref.brand)) {
+      referenceNotes = `${ref.name} (${ref.niche}): ${ref.description || ""} ${ref.sourceHtml.slice(0, 800)}`;
     }
   }
 
@@ -126,6 +138,7 @@ export async function POST(request: NextRequest) {
     const slug = createSafeSlug(data.companyName);
     const preview = await prisma.sitePreview.create({
       data: {
+        brand: targetBrand,
         slug,
         leadId: data.leadId || null,
         referenceId: data.referenceId || null,

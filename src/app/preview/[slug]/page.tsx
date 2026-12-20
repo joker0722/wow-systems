@@ -1,6 +1,7 @@
 import React from "react";
 import { notFound } from "next/navigation";
 import { prisma } from "@/lib/prisma";
+import { normalizeBrandKey } from "@/lib/brand";
 import { SKETCH_STUDIO_ENABLED } from "@/lib/constants";
 import { PublicPreviewShell } from "@/components/PublicPreviewShell";
 import {
@@ -59,6 +60,7 @@ export default async function PublicPreviewPage({
 
   return (
     <PublicPreviewShell
+      brand={normalizeBrandKey(preview.brand)}
       companyName={preview.companyName}
       blueprint={blueprint}
     />

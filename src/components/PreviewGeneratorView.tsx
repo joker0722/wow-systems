@@ -11,6 +11,7 @@ import {
   Wand2,
   Zap,
 } from "lucide-react";
+import { copyToClipboardSafe } from "@/lib/client-utils";
 import { buildWhatsAppUrl } from "@/lib/constants";
 import {
   buildPresetSketchBlueprint,
@@ -312,7 +313,7 @@ export function PreviewGeneratorView({
         setAiBlueprint(data.blueprint);
       }
       const fullUrl = `${window.location.origin}/preview/${data.preview.slug}`;
-      await navigator.clipboard.writeText(fullUrl).catch(() => {});
+      await copyToClipboardSafe(fullUrl);
       onNotify("Link interativo de 6 telas publicado e copiado.");
       await onRefresh();
     } catch {
@@ -324,9 +325,13 @@ export function PreviewGeneratorView({
 
   const copyLink = async (slug: string) => {
     const fullUrl = `${window.location.origin}/preview/${slug}`;
-    await navigator.clipboard.writeText(fullUrl);
-    setCopiedSlug(slug);
-    setTimeout(() => setCopiedSlug(null), 1600);
+    const ok = await copyToClipboardSafe(fullUrl);
+    if (ok) {
+      setCopiedSlug(slug);
+      setTimeout(() => setCopiedSlug(null), 1600);
+    } else {
+      onNotify("Não foi possível copiar o link.", "error");
+    }
   };
 
   const sharePreviewOnWhatsApp = (item: SitePreviewItem) => {

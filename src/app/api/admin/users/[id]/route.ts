@@ -80,23 +80,44 @@ export async function PATCH(
     );
   }
 
-  // Impede desativar ou rebaixar o único Admin ativo
+  // Impede desativar ou rebaixar o único Admin ativo (considerando cobertura por marca)
   const removingAdminAccess =
-    target.role === "ADMIN" && (data.active === false || data.role === "VENDEDOR");
+    target.role === "ADMIN" &&
+    (data.active === false ||
+      data.role === "VENDEDOR" ||
+      (data.brandAccess !== undefined && data.brandAccess !== target.brandAccess));
 
   if (removingAdminAccess) {
-    const otherAdmins = await prisma.user.count({
-      where: {
-        role: "ADMIN",
-        active: true,
-        id: { not: target.id },
-      },
-    });
-    if (otherAdmins === 0) {
-      return NextResponse.json(
-        { error: "Não é possível remover ou desativar o único administrador ativo." },
-        { status: 400 }
-      );
+    const affectedBrands: Array<"WOW" | "VENDRA"> =
+      target.brandAccess === "BOTH"
+        ? ["WOW", "VENDRA"]
+        : [target.brandAccess === "VENDRA" ? "VENDRA" : "WOW"];
+
+    for (const brand of affectedBrands) {
+      const stillCoversBrand =
+        data.active !== false &&
+        data.role !== "VENDEDOR" &&
+        (data.brandAccess === undefined
+          ? true
+          : data.brandAccess === "BOTH" || data.brandAccess === brand);
+      if (stillCoversBrand) continue;
+
+      const otherBrandAdmins = await prisma.user.count({
+        where: {
+          role: "ADMIN",
+          active: true,
+          id: { not: target.id },
+          brandAccess: { in: ["BOTH", brand] },
+        },
+      });
+      if (otherBrandAdmins === 0) {
+        return NextResponse.json(
+          {
+            error: `Não é possível remover o único administrador ativo com acesso à marca ${brand}.`,
+          },
+          { status: 400 }
+        );
+      }
     }
   }
 
@@ -155,6 +176,15 @@ export async function PATCH(
     generatedPin = nextPin;
   }
 
+  // Invalida sessões JWT ativas imediatamente ao desativar, trocar PIN ou rebaixar cargo
+  if (
+    data.active === false ||
+    Boolean(generatedPin) ||
+    (data.role !== undefined && data.role !== target.role)
+  ) {
+    updatePayload.tokenVersion = { increment: 1 };
+  }
+
   const updated = await prisma.$transaction(async (tx) => {
     // Se desativar a conta ou redefinir o PIN, revoga todos os acessos salvos em dispositivos por segurança
     if (data.active === false || Boolean(generatedPin)) {
@@ -197,10 +227,15 @@ export async function PATCH(
     });
   });
 
-  return NextResponse.json({
-    user: updated,
-    ...(generatedPin ? { generatedPin } : {}),
-  });
+  return NextResponse.json(
+    {
+      user: updated,
+      ...(generatedPin ? { generatedPin } : {}),
+    },
+    {
+      headers: generatedPin ? { "Cache-Control": "no-store" } : undefined,
+    }
+  );
 }
 
 export async function DELETE(
@@ -243,18 +278,26 @@ export async function DELETE(
   }
 
   if (target.role === "ADMIN" && target.active) {
-    const otherAdmins = await prisma.user.count({
-      where: {
-        role: "ADMIN",
-        active: true,
-        id: { not: target.id },
-      },
-    });
-    if (otherAdmins === 0) {
-      return NextResponse.json(
-        { error: "Não é possível excluir o único administrador ativo." },
-        { status: 400 }
-      );
+    const coveredBrands: Array<"WOW" | "VENDRA"> =
+      target.brandAccess === "BOTH"
+        ? ["WOW", "VENDRA"]
+        : [target.brandAccess === "VENDRA" ? "VENDRA" : "WOW"];
+
+    for (const brand of coveredBrands) {
+      const otherAdmins = await prisma.user.count({
+        where: {
+          role: "ADMIN",
+          active: true,
+          id: { not: target.id },
+          brandAccess: { in: ["BOTH", brand] },
+        },
+      });
+      if (otherAdmins === 0) {
+        return NextResponse.json(
+          { error: `Não é possível excluir o único administrador ativo da marca ${brand}.` },
+          { status: 400 }
+        );
+      }
     }
   }
 

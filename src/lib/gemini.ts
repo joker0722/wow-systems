@@ -86,10 +86,10 @@ async function discoverAvailableGeminiModels(apiKey: string): Promise<string[]> 
     rawModels = cached.models;
   } else {
     try {
-      const res = await fetch(
-        `${GEMINI_API_BASE}?key=${encodeURIComponent(apiKey)}&pageSize=100`,
-        { signal: AbortSignal.timeout(6000) }
-      );
+      const res = await fetch(`${GEMINI_API_BASE}?pageSize=100`, {
+        headers: { "x-goog-api-key": apiKey },
+        signal: AbortSignal.timeout(6000),
+      });
       if (res.ok) {
         const data = (await res.json()) as {
           models?: Array<{ name?: string; supportedGenerationMethods?: string[] }>;
@@ -194,8 +194,11 @@ export function checkUserAiRateLimit(userId: string): {
 }
 
 function deriveEncryptionKey(): Buffer {
-  const secret =
-    process.env.AUTH_SECRET || "wow-systems-dev-jwt-secret-change-me-in-prod-32b";
+  const configured = process.env.AUTH_SECRET?.trim();
+  if (!configured && process.env.NODE_ENV === "production") {
+    throw new Error("AUTH_SECRET deve ser configurado em produção para criptografia de chaves.");
+  }
+  const secret = configured || "wow-systems-dev-jwt-secret-change-me-in-prod-32b";
   return crypto.createHash("sha256").update(secret).digest();
 }
 
@@ -276,7 +279,7 @@ async function invokeGeminiCandidates(
   const keyHash = getKeyHash(apiKey);
 
   for (const candidateModel of candidateModels) {
-    const endpoint = `${GEMINI_API_BASE}/${encodeURIComponent(candidateModel)}:generateContent?key=${encodeURIComponent(apiKey)}`;
+    const endpoint = `${GEMINI_API_BASE}/${encodeURIComponent(candidateModel)}:generateContent`;
 
     const buildPayload = (withFastThinking: boolean): Record<string, unknown> => {
       const generationConfig: Record<string, unknown> = {
@@ -314,7 +317,10 @@ async function invokeGeminiCandidates(
     try {
       let res = await fetch(endpoint, {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: {
+          "Content-Type": "application/json",
+          "x-goog-api-key": apiKey,
+        },
         body: JSON.stringify(buildPayload(true)),
         signal: AbortSignal.timeout(timeoutMs),
       });
@@ -329,7 +335,10 @@ async function invokeGeminiCandidates(
       ) {
         res = await fetch(endpoint, {
           method: "POST",
-          headers: { "Content-Type": "application/json" },
+          headers: {
+            "Content-Type": "application/json",
+            "x-goog-api-key": apiKey,
+          },
           body: JSON.stringify(buildPayload(false)),
           signal: AbortSignal.timeout(timeoutMs),
         });

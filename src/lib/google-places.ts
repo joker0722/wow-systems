@@ -1,7 +1,7 @@
 import { prisma } from "@/lib/prisma";
 import { classifyBrazilianPhone } from "@/lib/constants";
 import { decryptSettingValue, maskApiKey } from "@/lib/gemini";
-import { normalizePhoneDigits } from "@/lib/security";
+import { normalizePhoneDigits, sanitizeOptionalUrl } from "@/lib/security";
 import type { DiscoveredLeadCandidate } from "@/types/crm";
 
 export async function getGooglePlacesConfig(): Promise<{
@@ -67,6 +67,7 @@ export async function searchGooglePlacesLeads(params: {
     const textQuery = `${params.niche} em ${city}, ${params.state}, Brasil`;
     const res = await fetch("https://places.googleapis.com/v1/places:searchText", {
       method: "POST",
+      signal: AbortSignal.timeout(15_000),
       headers: {
         "Content-Type": "application/json",
         "X-Goog-Api-Key": apiKey,
@@ -98,7 +99,7 @@ export async function searchGooglePlacesLeads(params: {
       const phone = normalizePhoneDigits(rawPhone);
       if (!phone || phone.length < 8) continue;
 
-      const websiteUrl = place.websiteUri?.trim() || null;
+      const websiteUrl = sanitizeOptionalUrl(place.websiteUri);
       const hasWebsite = Boolean(websiteUrl);
       if (params.onlyWithoutSite && hasWebsite) continue;
 
@@ -139,7 +140,7 @@ export async function searchGooglePlacesLeads(params: {
         state: params.state.toUpperCase(),
         address: place.formattedAddress?.slice(0, 240) || null,
         googleMapsUrl:
-          place.googleMapsUri ||
+          sanitizeOptionalUrl(place.googleMapsUri) ??
           `https://maps.google.com/?q=${encodeURIComponent(`${companyName} ${city} ${params.state}`)}`,
         websiteUrl,
         hasWebsite,

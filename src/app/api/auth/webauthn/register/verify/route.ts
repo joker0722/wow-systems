@@ -67,10 +67,11 @@ export async function POST(request: NextRequest) {
       expectedRPID: rpID,
       requireUserVerification: true,
     });
-  } catch (err) {
-    const message =
-      err instanceof Error ? err.message : "Falha ao validar a credencial do dispositivo.";
-    return NextResponse.json({ error: message }, { status: 400 });
+  } catch {
+    return NextResponse.json(
+      { error: "Falha ao validar a credencial do dispositivo. Tente novamente." },
+      { status: 400 }
+    );
   }
 
   if (!verification.verified || !verification.registrationInfo) {
@@ -83,6 +84,28 @@ export async function POST(request: NextRequest) {
   const { credential, credentialDeviceType, credentialBackedUp } =
     verification.registrationInfo;
 
+  // W3C WebAuthn §7.1: nunca sobrescrever credencial já existente (previne Credential Hijacking)
+  const existingCred = await prisma.deviceCredential.findUnique({
+    where: { credentialId: credential.id },
+    select: { id: true, userId: true },
+  });
+  if (existingCred) {
+    return NextResponse.json(
+      { error: "Esta credencial já está registrada. Remova o dispositivo anterior antes de cadastrar novamente." },
+      { status: 409 }
+    );
+  }
+
+  const currentDeviceCount = await prisma.deviceCredential.count({
+    where: { userId: user.id },
+  });
+  if (currentDeviceCount >= 10) {
+    return NextResponse.json(
+      { error: "Limite máximo de 10 dispositivos salvos atingido. Remova um aparelho antigo antes de adicionar outro." },
+      { status: 400 }
+    );
+  }
+
   const deviceName =
     parsed.data.deviceName?.trim() ||
     detectServerDeviceName(request.headers.get("user-agent"));
@@ -90,20 +113,9 @@ export async function POST(request: NextRequest) {
     ? credential.transports
     : ["internal"];
 
-  const saved = await prisma.deviceCredential.upsert({
-    where: { credentialId: credential.id },
-    create: {
+  const saved = await prisma.deviceCredential.create({
+    data: {
       credentialId: credential.id,
-      userId: user.id,
-      publicKey: publicKeyToBase64Url(credential.publicKey),
-      counter: credential.counter,
-      transports: JSON.stringify(transports),
-      deviceName,
-      deviceType: credentialDeviceType,
-      backedUp: credentialBackedUp,
-      lastUsedAt: new Date(),
-    },
-    update: {
       userId: user.id,
       publicKey: publicKeyToBase64Url(credential.publicKey),
       counter: credential.counter,

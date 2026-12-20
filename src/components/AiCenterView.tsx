@@ -23,6 +23,7 @@ import {
   formatPhoneBR,
   normalizeText,
 } from "@/lib/constants";
+import { copyToClipboardSafe, toSafeHref } from "@/lib/client-utils";
 import type {
   AiConfigStatus,
   CurrentUser,
@@ -1058,18 +1059,22 @@ export function AiCenterView({
                               {d}
                             </span>
                           ))}
-                          {cand.googleMapsUrl && (
-                            <a
-                              href={cand.googleMapsUrl}
-                              target="_blank"
-                              rel="noopener noreferrer"
-                              onClick={(e) => e.stopPropagation()}
-                              className="inline-flex items-center gap-1 text-[11px] font-medium text-ink-secondary hover:text-ink"
-                            >
-                              <ExternalLink className="h-3 w-3" />
-                              Maps
-                            </a>
-                          )}
+                          {(() => {
+                            const safeMaps = toSafeHref(cand.googleMapsUrl);
+                            if (!safeMaps) return null;
+                            return (
+                              <a
+                                href={safeMaps}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                onClick={(e) => e.stopPropagation()}
+                                className="inline-flex items-center gap-1 text-[11px] font-medium text-ink-secondary hover:text-ink"
+                              >
+                                <ExternalLink className="h-3 w-3" />
+                                Maps
+                              </a>
+                            );
+                          })()}
                         </div>
                       </div>
                     </div>
@@ -1092,26 +1097,8 @@ export function AiCenterView({
               <span className="mb-2 block text-xs font-medium text-ink-secondary">
                 O que você quer gerar?
               </span>
-              {selectedCities.length > 0 && (
-              <div className="flex flex-wrap items-center gap-1.5">
-                <span className="text-[11px] font-medium text-ink-muted">
-                  Cidades ({stateUf}):
-                </span>
-                {selectedCities.map((c) => (
-                  <button
-                    key={c}
-                    type="button"
-                    onClick={() => toggleAiCity(c)}
-                    className="inline-flex h-7 items-center gap-1 rounded-md border border-crimson/40 bg-crimson/15 px-2 text-[11px] font-medium text-ink"
-                  >
-                    <span>{c}</span>
-                    <X className="h-3 w-3 text-crimson" />
-                  </button>
-                ))}
-              </div>
-            )}
 
-            <div className="flex flex-wrap gap-1.5">
+              <div className="flex flex-wrap gap-1.5">
                 {COPILOT_MODES.map((m) => (
                   <button
                     key={m.id}
@@ -1179,9 +1166,13 @@ export function AiCenterView({
                   <button
                     type="button"
                     onClick={async () => {
-                      await navigator.clipboard.writeText(output);
-                      setCopiedOutput(true);
-                      setTimeout(() => setCopiedOutput(false), 1800);
+                      const ok = await copyToClipboardSafe(output);
+                      if (ok) {
+                        setCopiedOutput(true);
+                        setTimeout(() => setCopiedOutput(false), 1800);
+                      } else {
+                        onNotify("Não foi possível copiar o texto.", "error");
+                      }
                     }}
                     className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-subtle bg-canvas px-3 text-xs font-medium text-ink"
                   >

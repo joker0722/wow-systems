@@ -14,22 +14,32 @@ function base64UrlToUint8Array(base64Url: string): Uint8Array<ArrayBuffer> {
   return bytes;
 }
 
+type JwtState = {
+  authenticated: boolean;
+  locked: boolean;
+};
+
 /**
  * Verificação criptográfica HS256 nativa em Edge Runtime (Web Crypto API) sem warnings de Node API.
  */
-async function hasValidJwt(token: string | undefined): Promise<boolean> {
-  if (!token) return false;
+async function inspectJwt(token: string | undefined): Promise<JwtState> {
+  if (!token) return { authenticated: false, locked: false };
   const parts = token.split(".");
-  if (parts.length !== 3) return false;
+  if (parts.length !== 3) return { authenticated: false, locked: false };
 
   try {
     const [headerB64, payloadB64, signatureB64] = parts;
     const headerJson = new TextDecoder().decode(base64UrlToUint8Array(headerB64));
     const header = JSON.parse(headerJson) as { alg?: string };
-    if (header.alg !== "HS256") return false;
+    if (header.alg !== "HS256") return { authenticated: false, locked: false };
 
+    const configuredSecret = process.env.AUTH_SECRET?.trim();
+    if (!configuredSecret && process.env.NODE_ENV === "production") {
+      return { authenticated: false, locked: false };
+    }
     const secret =
-      process.env.AUTH_SECRET || "wow-systems-dev-jwt-secret-change-me-in-prod-32b";
+      configuredSecret || "wow-systems-dev-jwt-secret-change-me-in-prod-32b";
+
     const key = await crypto.subtle.importKey(
       "raw",
       new TextEncoder().encode(secret),
@@ -41,24 +51,29 @@ async function hasValidJwt(token: string | undefined): Promise<boolean> {
     const data = new TextEncoder().encode(`${headerB64}.${payloadB64}`);
     const signature = base64UrlToUint8Array(signatureB64);
     const validSig = await crypto.subtle.verify("HMAC", key, signature, data);
-    if (!validSig) return false;
+    if (!validSig) return { authenticated: false, locked: false };
 
     const payloadJson = new TextDecoder().decode(base64UrlToUint8Array(payloadB64));
     const payload = JSON.parse(payloadJson) as {
       sub?: unknown;
       role?: unknown;
       exp?: unknown;
+      locked?: unknown;
     };
 
-    if (typeof payload.sub !== "string" || !payload.sub) return false;
-    if (payload.role !== "ADMIN" && payload.role !== "VENDEDOR") return false;
-    if (typeof payload.exp === "number" && Date.now() >= payload.exp * 1000) {
-      return false;
+    if (typeof payload.sub !== "string" || !payload.sub) {
+      return { authenticated: false, locked: false };
+    }
+    if (payload.role !== "ADMIN" && payload.role !== "VENDEDOR") {
+      return { authenticated: false, locked: false };
+    }
+    if (typeof payload.exp !== "number" || Date.now() >= payload.exp * 1000) {
+      return { authenticated: false, locked: false };
     }
 
-    return true;
+    return { authenticated: true, locked: payload.locked === true };
   } catch {
-    return false;
+    return { authenticated: false, locked: false };
   }
 }
 
@@ -82,12 +97,21 @@ export async function middleware(request: NextRequest) {
     return NextResponse.next();
   }
 
-  // Bloqueia acesso estático direto a comprovantes
-  if (pathname.startsWith("/uploads/comprovantes")) {
+  // Bloqueia acesso estático direto a comprovantes (case-insensitive)
+  if (pathname.toLowerCase().startsWith("/uploads/comprovantes")) {
     return NextResponse.json(
       { error: "Use a rota autenticada /api/uploads/receipt para visualizar comprovantes." },
       { status: 403 }
     );
+  }
+
+  // Permite que o Vercel Cron alcance GET /api/leads/expire (que valida CRON_SECRET via Bearer token)
+  if (
+    pathname === "/api/leads/expire" &&
+    request.method === "GET" &&
+    request.headers.get("authorization")?.startsWith("Bearer ")
+  ) {
+    return NextResponse.next();
   }
 
   if (
@@ -103,10 +127,10 @@ export async function middleware(request: NextRequest) {
   }
 
   const token = request.cookies.get(SESSION_COOKIE_NAME)?.value;
-  const authenticated = await hasValidJwt(token);
+  const { authenticated, locked } = await inspectJwt(token);
 
   if (pathname === "/login") {
-    if (authenticated) {
+    if (authenticated && !locked) {
       const homeUrl = request.nextUrl.clone();
       homeUrl.pathname = "/";
       return NextResponse.redirect(homeUrl);
@@ -119,6 +143,17 @@ export async function middleware(request: NextRequest) {
       return NextResponse.json(
         { error: "Autenticação obrigatória." },
         { status: 401 }
+      );
+    }
+    if (
+      locked &&
+      pathname !== "/api/auth/me" &&
+      pathname !== "/api/auth/lock" &&
+      pathname !== "/api/auth/webauthn/devices"
+    ) {
+      return NextResponse.json(
+        { error: "Sessão bloqueada. Desbloqueie com biometria ou PIN.", locked: true },
+        { status: 423 }
       );
     }
     return NextResponse.next();

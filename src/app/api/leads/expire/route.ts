@@ -1,16 +1,15 @@
 import { NextRequest, NextResponse } from "next/server";
 import { requireAdmin } from "@/lib/auth";
-import { validateSameOrigin } from "@/lib/security";
+import { timingSafeStringEqual, validateSameOrigin } from "@/lib/security";
 import { releaseExpiredUncontactedLeads } from "@/services/prospecting";
 
 export async function GET(request: NextRequest) {
-  const cronHeader = request.headers.get("x-vercel-cron");
-  const authHeader = request.headers.get("authorization");
+  const authHeader = request.headers.get("authorization") || "";
   const cronSecret = process.env.CRON_SECRET?.trim();
 
   const authorizedByCron =
-    Boolean(cronHeader) ||
-    (Boolean(cronSecret) && authHeader === `Bearer ${cronSecret}`);
+    Boolean(cronSecret) &&
+    timingSafeStringEqual(authHeader, `Bearer ${cronSecret}`);
 
   let brandFilter: "WOW" | "VENDRA" | undefined;
   if (!authorizedByCron) {

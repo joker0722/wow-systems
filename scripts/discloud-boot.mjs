@@ -11,7 +11,8 @@ const npmBin = isWin ? "npm.cmd" : "npm";
 function ensureRuntimeEnv() {
   const env = { ...process.env };
   if (!env.DATABASE_URL) {
-    env.DATABASE_URL = "file:./dev.db";
+    console.error("[WOW Boot] DATABASE_URL (PostgreSQL) não configurada. Defina DATABASE_URL no ambiente.");
+    process.exit(1);
   }
 
   // Gera e persiste segredos criptográficos fortes em ambiente de nuvem caso não venham do .env
@@ -86,8 +87,8 @@ function main() {
   const env = ensureRuntimeEnv();
   const port = String(env.PORT || "8080");
 
-  // 1. Garante pasta de comprovantes
-  fs.mkdirSync(path.join(cwd, "public", "uploads", "comprovantes"), { recursive: true });
+  // 1. Garante pasta privada de comprovantes (fora de public/)
+  fs.mkdirSync(path.join(cwd, "storage", "comprovantes"), { recursive: true });
 
   // 2. Gera Prisma Client e sincroniza schema SQLite
   runSync(npxBin, ["prisma", "generate"], env, "Gerando Prisma Client");

@@ -49,21 +49,50 @@ export async function PATCH(
     );
   }
 
-  const updated = await prisma.sale.update({
-    where: { id },
-    data: {
-      status: parsed.data.status,
-      ...(parsed.data.notes !== undefined ? { notes: parsed.data.notes } : {}),
-      reviewedById: auth.user.id,
-      reviewedAt: new Date(),
-    },
-    include: {
-      lead: {
-        select: { id: true, companyName: true, city: true, state: true, niche: true, phone: true },
+  const updated = await prisma.$transaction(async (tx) => {
+    const sale = await tx.sale.update({
+      where: { id },
+      data: {
+        status: parsed.data.status,
+        ...(parsed.data.notes !== undefined ? { notes: parsed.data.notes } : {}),
+        reviewedById: auth.user.id,
+        reviewedAt: new Date(),
       },
-      seller: { select: { id: true, name: true, role: true } },
-      reviewedBy: { select: { id: true, name: true } },
-    },
+      include: {
+        lead: {
+          select: { id: true, companyName: true, city: true, state: true, niche: true, phone: true },
+        },
+        seller: { select: { id: true, name: true, role: true } },
+        reviewedBy: { select: { id: true, name: true } },
+      },
+    });
+
+    // Se a venda foi REJEITADA e não há outra venda ativa (PENDENTE/APROVADO), devolve lead para NEGOCIACAO
+    if (parsed.data.status === "REJEITADO") {
+      const otherActiveSales = await tx.sale.count({
+        where: {
+          leadId: existing.leadId,
+          id: { not: existing.id },
+          status: { in: ["PENDENTE", "APROVADO"] },
+        },
+      });
+      if (otherActiveSales === 0) {
+        await tx.lead.update({
+          where: { id: existing.leadId },
+          data: { status: "NEGOCIACAO" },
+        });
+        await tx.leadActivity.create({
+          data: {
+            leadId: existing.leadId,
+            actorId: auth.user.id,
+            type: "STATUS_CHANGED",
+            description: `Venda rejeitada por ${auth.user.name}. Lead retornado para Em Negociação para reenvio de comprovante.`,
+          },
+        });
+      }
+    }
+
+    return sale;
   });
 
   return NextResponse.json({ sale: updated });

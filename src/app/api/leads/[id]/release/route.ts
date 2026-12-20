@@ -51,6 +51,7 @@ export async function POST(
       status: "DISPONIVEL",
       assignedToId: null,
       assignedAt: null,
+      contactedAt: null,
       nextFollowUpAt: null,
       followUpNote: null,
     },

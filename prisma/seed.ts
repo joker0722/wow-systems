@@ -5,11 +5,14 @@ import crypto from "node:crypto";
 const prisma = new PrismaClient();
 
 function computePinLookup(pin: string): string {
-  const pepper =
-    process.env.PIN_PEPPER ||
-    process.env.AUTH_SECRET ||
-    "wow-systems-fallback-pepper-change-in-prod";
-  return crypto.createHmac("sha256", pepper).update(pin).digest("hex");
+  const pepper = process.env.PIN_PEPPER?.trim() || process.env.AUTH_SECRET?.trim();
+  if (!pepper && process.env.NODE_ENV === "production") {
+    throw new Error("PIN_PEPPER ou AUTH_SECRET deve ser configurado em produção.");
+  }
+  return crypto
+    .createHmac("sha256", pepper || "wow-systems-fallback-pepper-change-in-prod")
+    .update(pin)
+    .digest("hex");
 }
 
 async function hashPin(pin: string): Promise<{ pinHash: string; pinLookup: string }> {
@@ -26,11 +29,22 @@ async function main() {
   const createdUsers: Record<string, { id: string; name: string }> = {};
 
   if (existingUsersCount === 0) {
-    const seedUsers = [
-      { name: "Dono (Admin)", role: "ADMIN", brandAccess: "BOTH", pin: "123456", dailyGoal: 30 },
-      { name: "Marcos Silva", role: "VENDEDOR", brandAccess: "WOW", pin: "654321", dailyGoal: 25 },
-      { name: "Lucas Ferreira", role: "VENDEDOR", brandAccess: "WOW", pin: "111222", dailyGoal: 25 },
-    ];
+    const isProd = process.env.NODE_ENV === "production";
+    const envAdminPin = process.env.INITIAL_ADMIN_PIN?.trim();
+    const adminPin =
+      envAdminPin && /^\d{6}$/.test(envAdminPin)
+        ? envAdminPin
+        : isProd
+          ? String(crypto.randomInt(100_000, 1_000_000))
+          : "123456";
+
+    const seedUsers = isProd
+      ? [{ name: "Dono (Admin)", role: "ADMIN", brandAccess: "BOTH", pin: adminPin, dailyGoal: 30 }]
+      : [
+          { name: "Dono (Admin)", role: "ADMIN", brandAccess: "BOTH", pin: adminPin, dailyGoal: 30 },
+          { name: "Marcos Silva", role: "VENDEDOR", brandAccess: "WOW", pin: "654321", dailyGoal: 25 },
+          { name: "Lucas Ferreira", role: "VENDEDOR", brandAccess: "WOW", pin: "111222", dailyGoal: 25 },
+        ];
 
     for (const u of seedUsers) {
       const { pinHash, pinLookup } = await hashPin(u.pin);
@@ -48,6 +62,9 @@ async function main() {
       createdUsers[u.pin] = { id: user.id, name: user.name };
     }
 
+    if (isProd && !envAdminPin) {
+      console.log(`[BOOTSTRAP] PIN inicial gerado para Dono (Admin): ${adminPin} (altere no painel Admin após o primeiro login).`);
+    }
     console.log("Usuários iniciais criados:", Object.values(createdUsers).map((u) => u.name).join(", "));
   } else {
     console.log(`Usuários já existentes (${existingUsersCount}), preservando equipe atual sem recriar excluídos.`);

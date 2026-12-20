@@ -3,28 +3,36 @@
 import React from "react";
 import { BrandLogo } from "@/components/BrandLogo";
 import { SketchShowcase } from "@/components/SketchShowcase";
+import { getBrandMeta, type BrandKey } from "@/lib/brand";
 import type { SketchBlueprint } from "@/lib/sketch-blueprint";
 
 type PublicPreviewShellProps = {
+  brand?: BrandKey;
   companyName: string;
   blueprint: SketchBlueprint;
 };
 
 export function PublicPreviewShell({
+  brand = "WOW",
   companyName,
   blueprint,
 }: PublicPreviewShellProps) {
+  const brandMeta = getBrandMeta(brand);
+
   return (
-    <div className="min-h-dvh bg-canvas text-ink">
+    <div
+      data-brand={brand === "VENDRA" ? "vendra" : "wow"}
+      className="min-h-dvh bg-canvas text-ink"
+    >
       <header className="sticky top-0 z-20 flex items-center justify-between gap-3 border-b border-subtle bg-surface px-4 py-2.5">
         <div className="flex min-w-0 items-center gap-3">
-          <BrandLogo compact />
+          <BrandLogo compact brand={brand} />
           <div className="min-w-0">
             <div className="truncate text-xs font-semibold text-ink">
               Esboço Interativo: {companyName}
             </div>
             <div className="text-[11px] text-ink-muted">
-              Protótipo navegável criado pela WOW Systems
+              Protótipo navegável criado pela {brandMeta.name}
             </div>
           </div>
         </div>

@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import {
   AlertTriangle,
   CheckCircle2,
@@ -8,6 +8,7 @@ import {
   Upload,
   X,
 } from "lucide-react";
+import { useModalBehavior } from "@/lib/client-utils";
 import { PAYMENT_METHOD_LABELS, PAYMENT_METHODS } from "@/lib/constants";
 import type { PaymentMethod } from "@/lib/constants";
 import type { LeadItem } from "@/types/crm";
@@ -31,6 +32,33 @@ export function CloseSaleModal({ lead, onClose, onSuccess }: CloseSaleModalProps
     mimeType: string;
     localPreviewUrl: string | null;
   } | null>(null);
+  const activeObjectUrlRef = useRef<string | null>(null);
+
+  useModalBehavior(Boolean(lead), onClose);
+
+  // Limpa completamente o formulário e revoga ObjectURL ao trocar de lead ou fechar o modal
+  useEffect(() => {
+    setAmount("");
+    setPaymentMethod("PIX");
+    setNotes("");
+    setError(null);
+    setUploading(false);
+    setSubmitting(false);
+    setUploadedReceipt(null);
+    if (activeObjectUrlRef.current) {
+      URL.revokeObjectURL(activeObjectUrlRef.current);
+      activeObjectUrlRef.current = null;
+    }
+  }, [lead?.id]);
+
+  useEffect(() => {
+    return () => {
+      if (activeObjectUrlRef.current) {
+        URL.revokeObjectURL(activeObjectUrlRef.current);
+        activeObjectUrlRef.current = null;
+      }
+    };
+  }, []);
 
   if (!lead) return null;
 
@@ -63,9 +91,14 @@ export function CloseSaleModal({ lead, onClose, onSuccess }: CloseSaleModalProps
         return;
       }
 
+      if (activeObjectUrlRef.current) {
+        URL.revokeObjectURL(activeObjectUrlRef.current);
+        activeObjectUrlRef.current = null;
+      }
       const localPreviewUrl = data.mimeType?.startsWith("image/")
         ? URL.createObjectURL(file)
         : null;
+      activeObjectUrlRef.current = localPreviewUrl;
 
       setUploadedReceipt({
         receiptUrl: data.receiptUrl,
@@ -132,6 +165,9 @@ export function CloseSaleModal({ lead, onClose, onSuccess }: CloseSaleModalProps
       role="dialog"
       aria-modal="true"
       aria-labelledby="close-sale-title"
+      onClick={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
     >
       <div className="max-h-[92dvh] w-full overflow-y-auto rounded-t-2xl border border-subtle bg-surface sm:max-w-lg sm:rounded-2xl">
         <div className="flex items-center justify-between border-b border-subtle px-5 py-4 sm:px-6">
@@ -241,7 +277,7 @@ export function CloseSaleModal({ lead, onClose, onSuccess }: CloseSaleModalProps
                     Selecionar comprovante
                   </span>
                   <span className="mt-1 text-[11px] text-ink-muted">
-                    PNG, JPG ou PDF até 5 MB
+                    PNG, JPG ou PDF até 4 MB
                   </span>
                 </>
               )}
@@ -286,7 +322,7 @@ export function CloseSaleModal({ lead, onClose, onSuccess }: CloseSaleModalProps
             <button
               type="submit"
               disabled={submitting || uploading || !uploadedReceipt}
-              className="h-11 rounded-lg bg-emerald-brand px-5 text-xs font-semibold text-ink transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-45 sm:h-10"
+              className="h-11 rounded-lg bg-emerald-brand px-5 text-xs font-semibold text-on-status transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-45 sm:h-10"
             >
               {submitting ? "Registrando…" : "Confirmar fechamento"}
             </button>

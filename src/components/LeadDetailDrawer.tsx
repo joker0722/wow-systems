@@ -24,6 +24,7 @@ import {
   X,
 } from "lucide-react";
 import { getBrandMeta, userHasBrandAccess } from "@/lib/brand";
+import { copyToClipboardSafe, toSafeHref } from "@/lib/client-utils";
 import {
   buildWhatsAppDeepLink,
   buildWhatsAppUrl,
@@ -732,9 +733,11 @@ export function LeadDetailDrawer({
                     <button
                       type="button"
                       onClick={async () => {
-                        await navigator.clipboard.writeText(lead.phone);
-                        setCopiedPhone(true);
-                        setTimeout(() => setCopiedPhone(false), 1500);
+                        const ok = await copyToClipboardSafe(lead.phone);
+                        if (ok) {
+                          setCopiedPhone(true);
+                          setTimeout(() => setCopiedPhone(false), 1500);
+                        }
                       }}
                       className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-subtle bg-canvas px-3 text-xs text-ink-secondary transition-colors hover:text-ink"
                     >
@@ -763,28 +766,36 @@ export function LeadDetailDrawer({
           </div>
 
           <div className="flex flex-wrap gap-2">
-            {lead.googleMapsUrl && (
-              <a
-                href={lead.googleMapsUrl}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-subtle bg-canvas px-3 text-xs font-medium text-ink-secondary transition-colors hover:border-strong hover:text-ink"
-              >
-                <ExternalLink className="h-3.5 w-3.5" />
-                Google Maps
-              </a>
-            )}
-            {lead.websiteUrl && (
-              <a
-                href={lead.websiteUrl}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-subtle bg-canvas px-3 text-xs font-medium text-ink-secondary transition-colors hover:border-strong hover:text-ink"
-              >
-                <Globe className="h-3.5 w-3.5" />
-                Site atual
-              </a>
-            )}
+            {(() => {
+              const safeMapsUrl = toSafeHref(lead.googleMapsUrl);
+              if (!safeMapsUrl) return null;
+              return (
+                <a
+                  href={safeMapsUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-subtle bg-canvas px-3 text-xs font-medium text-ink-secondary transition-colors hover:border-strong hover:text-ink"
+                >
+                  <ExternalLink className="h-3.5 w-3.5" />
+                  Google Maps
+                </a>
+              );
+            })()}
+            {(() => {
+              const safeWebsiteUrl = toSafeHref(lead.websiteUrl);
+              if (!safeWebsiteUrl) return null;
+              return (
+                <a
+                  href={safeWebsiteUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-subtle bg-canvas px-3 text-xs font-medium text-ink-secondary transition-colors hover:border-strong hover:text-ink"
+                >
+                  <Globe className="h-3.5 w-3.5" />
+                  Site atual
+                </a>
+              );
+            })()}
           </div>
         </div>
 

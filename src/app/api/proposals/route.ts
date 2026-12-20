@@ -3,6 +3,7 @@ import crypto from "node:crypto";
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { requireAuth } from "@/lib/auth";
+import { normalizeBrandKey, userHasBrandAccess } from "@/lib/brand";
 import { logLeadActivity } from "@/lib/lead-activity";
 import { normalizePhoneDigits, validateSameOrigin } from "@/lib/security";
 
@@ -38,14 +39,52 @@ function buildSlug(companyName: string): string {
 export async function GET(request: NextRequest) {
   const auth = await requireAuth();
   if (auth.error) return auth.error;
+  const { user } = auth;
 
   const { searchParams } = new URL(request.url);
   const leadId = searchParams.get("leadId")?.trim() || "";
 
+  if (leadId) {
+    const lead = await prisma.lead.findUnique({
+      where: { id: leadId },
+      select: { id: true, brand: true, status: true, assignedToId: true },
+    });
+    if (!lead) {
+      return NextResponse.json({ error: "Lead não encontrado." }, { status: 404 });
+    }
+    if (!userHasBrandAccess(user.brandAccess, lead.brand)) {
+      return NextResponse.json({ error: "Sem permissão para esta marca." }, { status: 403 });
+    }
+    if (
+      user.role === "VENDEDOR" &&
+      lead.status !== "DISPONIVEL" &&
+      lead.assignedToId !== user.id
+    ) {
+      return NextResponse.json(
+        { error: "Sem permissão para visualizar propostas deste lead." },
+        { status: 403 }
+      );
+    }
+
+    const proposals = await prisma.proposal.findMany({
+      where: {
+        leadId,
+        brand: normalizeBrandKey(lead.brand),
+        ...(user.role === "VENDEDOR" ? { createdById: user.id } : {}),
+      },
+      orderBy: { createdAt: "desc" },
+      take: 20,
+    });
+    return NextResponse.json({ proposals });
+  }
+
   const proposals = await prisma.proposal.findMany({
-    where: leadId ? { leadId } : auth.user.role === "ADMIN" ? {} : { createdById: auth.user.id },
+    where: {
+      brand: user.activeBrand,
+      ...(user.role === "ADMIN" ? {} : { createdById: user.id }),
+    },
     orderBy: { createdAt: "desc" },
-    take: 20,
+    take: 30,
   });
 
   return NextResponse.json({ proposals });
@@ -75,6 +114,32 @@ export async function POST(request: NextRequest) {
   }
 
   const data = parsed.data;
+  let targetBrand = auth.user.activeBrand;
+
+  if (data.leadId) {
+    const lead = await prisma.lead.findUnique({
+      where: { id: data.leadId },
+      select: { id: true, brand: true, status: true, assignedToId: true },
+    });
+    if (!lead) {
+      return NextResponse.json({ error: "Lead vinculado não encontrado." }, { status: 404 });
+    }
+    if (!userHasBrandAccess(auth.user.brandAccess, lead.brand)) {
+      return NextResponse.json({ error: "Sem permissão para esta marca." }, { status: 403 });
+    }
+    if (
+      auth.user.role === "VENDEDOR" &&
+      lead.status !== "DISPONIVEL" &&
+      lead.assignedToId !== auth.user.id
+    ) {
+      return NextResponse.json(
+        { error: "Sem permissão para gerar proposta para este lead." },
+        { status: 403 }
+      );
+    }
+    targetBrand = normalizeBrandKey(lead.brand);
+  }
+
   const slug = buildSlug(data.companyName);
   const sellerWhatsApp = data.sellerWhatsApp
     ? normalizePhoneDigits(data.sellerWhatsApp) || null
@@ -82,6 +147,7 @@ export async function POST(request: NextRequest) {
 
   const proposal = await prisma.proposal.create({
     data: {
+      brand: targetBrand,
       slug,
       leadId: data.leadId || null,
       createdById: auth.user.id,

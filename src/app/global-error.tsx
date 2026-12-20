@@ -1,6 +1,7 @@
 "use client";
 
-import React, { useEffect } from "react";
+import React, { useEffect, useState } from "react";
+import { getBrandMeta, readStoredBrand, type BrandKey } from "@/lib/brand";
 import "./globals.css";
 
 export default function GlobalErrorPage({
@@ -10,12 +11,17 @@ export default function GlobalErrorPage({
   error: Error & { digest?: string };
   reset: () => void;
 }) {
+  const [brand, setBrand] = useState<BrandKey>("WOW");
+
   useEffect(() => {
-    console.error("[WOW Systems Global Error]", error);
+    setBrand(readStoredBrand());
+    console.error("[CRM Global Error]", error);
   }, [error]);
 
+  const meta = getBrandMeta(brand);
+
   return (
-    <html lang="pt-BR" className="dark">
+    <html lang="pt-BR" className="dark" data-brand={brand === "VENDRA" ? "vendra" : "wow"}>
       <body className="flex min-h-screen flex-col bg-canvas text-ink antialiased">
         <header className="border-b border-subtle bg-surface">
           <div className="mx-auto flex h-16 max-w-5xl items-center justify-between px-4 sm:px-6">
@@ -27,15 +33,16 @@ export default function GlobalErrorPage({
               <span className="flex h-10 w-10 items-center justify-center overflow-hidden rounded-xl border border-strong/50 bg-elevated p-1.5">
                 {/* eslint-disable-next-line @next/next/no-img-element */}
                 <img
-                  src="/brand/wow-logo-dark.png"
-                  alt="WOW Systems"
+                  src={meta.logoDark}
+                  alt={meta.name}
                   width={32}
                   height={32}
                   className="h-full w-full object-contain"
                 />
               </span>
               <span className="text-base font-bold tracking-tight text-ink">
-                WOW <span className="text-crimson">Systems</span>
+                {meta.titlePrimary}{" "}
+                {meta.titleAccent && <span className="text-crimson">{meta.titleAccent}</span>}
               </span>
             </a>
           </div>

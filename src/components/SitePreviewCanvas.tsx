@@ -202,7 +202,7 @@ export function SitePreviewCanvas({
       </section>
 
       <footer className="border-t border-subtle px-4 py-3 text-center text-[11px] text-ink-muted">
-        Prévia visual desenvolvida por WOW Systems para {displayName}
+        Prévia visual sob medida para {displayName}
       </footer>
     </div>
   );

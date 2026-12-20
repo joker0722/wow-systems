@@ -159,6 +159,15 @@ function PhoneScreenContent({
   const [checkedOrderItems, setCheckedOrderItems] = useState<Record<string, boolean>>({});
   const [acceptedOrders, setAcceptedOrders] = useState<Record<string, boolean>>({});
 
+  React.useEffect(() => {
+    setSelectedUnit(bp.units?.[0] || "");
+    setSelectedCategory(bp.categories[0] || "");
+    setQuantities(bp.builder.options.map((o) => o.defaultQty));
+    setBoxCount(1);
+    setSelectedDayIdx(Math.min(2, Math.max(0, bp.checkout.days.length - 1)));
+    setSelectedTimeIdx(Math.min(3, Math.max(0, bp.checkout.timeSlots.length - 1)));
+  }, [bp]);
+
   const go = (next: SketchScreenId) => {
     if (interactive && onNavigate) onNavigate(next);
   };

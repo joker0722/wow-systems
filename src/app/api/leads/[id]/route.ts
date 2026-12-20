@@ -138,6 +138,18 @@ export async function PATCH(
     );
   }
 
+  // Impede vendedor de reabrir/alterar o status de um lead já FECHADO
+  if (
+    existing.status === "FECHADO" &&
+    status !== undefined &&
+    user.role !== "ADMIN"
+  ) {
+    return NextResponse.json(
+      { error: "Leads fechados só podem ter o status alterado por um administrador." },
+      { status: 403 }
+    );
+  }
+
   const updateData: Record<string, unknown> = {};
   const activityLogs: Array<{
     type: "CONTACTED" | "STATUS_CHANGED" | "FOLLOW_UP_SET" | "NOTE_SAVED";

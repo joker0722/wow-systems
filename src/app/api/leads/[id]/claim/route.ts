@@ -56,7 +56,7 @@ export async function POST(
   if (result.count === 0) {
     const exists = await prisma.lead.findUnique({
       where: { id },
-      select: { id: true, brand: true, status: true, assignedToId: true },
+      select: { id: true, brand: true, status: true, assignedToId: true, contactedAt: true },
     });
 
     if (!exists) {
@@ -84,9 +84,15 @@ export async function POST(
           where: { id },
           data: {
             status: exists.status === "EM_ATENDIMENTO" ? "CONTATADO" : exists.status,
-            contactedAt: now,
+            contactedAt: exists.contactedAt ?? now,
           },
           include: { assignedTo: { select: { id: true, name: true, role: true } } },
+        });
+        await logLeadActivity({
+          leadId: id,
+          actorId: user.id,
+          type: "CONTACTED",
+          description: `Contato via WhatsApp registrado por ${user.name}`,
         });
         return NextResponse.json({
           lead: {

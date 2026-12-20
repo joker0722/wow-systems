@@ -68,9 +68,13 @@ export async function POST(request: NextRequest) {
   });
 
   if (!consumed) {
+    const nextLimit = await registerFailedLoginAttempt(ip, userAgent);
     return NextResponse.json(
-      { error: "Solicitação expirada. Tente desbloquear novamente." },
-      { status: 400 }
+      {
+        error: "Solicitação expirada. Tente desbloquear novamente.",
+        rateLimit: nextLimit,
+      },
+      { status: nextLimit.blocked ? 429 : 400 }
     );
   }
 
@@ -78,6 +82,7 @@ export async function POST(request: NextRequest) {
   const credentialId = typeof authResponse?.id === "string" ? authResponse.id : "";
 
   if (!credentialId) {
+    await registerFailedLoginAttempt(ip, userAgent);
     return NextResponse.json({ error: "Credencial do dispositivo ausente." }, { status: 400 });
   }
 
@@ -92,22 +97,26 @@ export async function POST(request: NextRequest) {
           brandAccess: true,
           active: true,
           dailyGoal: true,
+          tokenVersion: true,
         },
       },
     },
   });
 
   if (!storedCred || !storedCred.user) {
+    const nextLimit = await registerFailedLoginAttempt(ip, userAgent);
     return NextResponse.json(
       {
         revoked: true,
         error: "Este dispositivo não está mais cadastrado. Entre com seu PIN de 6 dígitos.",
+        rateLimit: nextLimit,
       },
-      { status: 410 }
+      { status: nextLimit.blocked ? 429 : 410 }
     );
   }
 
   if (consumed.userId && consumed.userId !== storedCred.userId) {
+    await registerFailedLoginAttempt(ip, userAgent);
     return NextResponse.json(
       { error: "Credencial não corresponde ao usuário esperado." },
       { status: 403 }
@@ -115,12 +124,14 @@ export async function POST(request: NextRequest) {
   }
 
   if (!storedCred.user.active) {
+    const nextLimit = await registerFailedLoginAttempt(ip, userAgent);
     return NextResponse.json(
       {
         revoked: true,
         error: "Este usuário está desativado. Contate o administrador.",
+        rateLimit: nextLimit,
       },
-      { status: 403 }
+      { status: nextLimit.blocked ? 429 : 403 }
     );
   }
 
@@ -175,6 +186,8 @@ export async function POST(request: NextRequest) {
       where: { id: storedCred.id },
       data: {
         counter: verification.authenticationInfo.newCounter,
+        deviceType: verification.authenticationInfo.credentialDeviceType,
+        backedUp: verification.authenticationInfo.credentialBackedUp,
         lastUsedAt: new Date(),
       },
     }),
@@ -184,6 +197,8 @@ export async function POST(request: NextRequest) {
   const token = await signSessionToken({
     sub: user.id,
     role: userRole,
+    tv: user.tokenVersion,
+    locked: false,
   });
 
   const brandAccess = normalizeBrandAccess(user.brandAccess);

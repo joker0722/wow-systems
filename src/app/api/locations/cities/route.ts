@@ -30,17 +30,22 @@ const CACHE_TTL_MS = 24 * 60 * 60 * 1000; // 24 horas
 const DB_LOCATIONS_TTL_MS = 60 * 1000; // 1 minuto
 const stateCitiesCache = new Map<string, { cities: string[]; cachedAt: number }>();
 let allBrazilCache: { items: BrazilCityOption[]; cachedAt: number } | null = null;
-let dbLocationsCache: { items: BrazilCityOption[]; cachedAt: number } | null = null;
+const dbLocationsCacheByBrand = new Map<
+  string,
+  { items: BrazilCityOption[]; cachedAt: number }
+>();
 
-async function getCachedDbLocations(): Promise<BrazilCityOption[]> {
-  if (dbLocationsCache && Date.now() - dbLocationsCache.cachedAt < DB_LOCATIONS_TTL_MS) {
-    return dbLocationsCache.items;
+async function getCachedDbLocations(brand: string): Promise<BrazilCityOption[]> {
+  const cached = dbLocationsCacheByBrand.get(brand);
+  if (cached && Date.now() - cached.cachedAt < DB_LOCATIONS_TTL_MS) {
+    return cached.items;
   }
   const rows = await prisma.lead.findMany({
+    where: { brand },
     distinct: ["city", "state"],
     select: { city: true, state: true },
   });
-  dbLocationsCache = { items: rows, cachedAt: Date.now() };
+  dbLocationsCacheByBrand.set(brand, { items: rows, cachedAt: Date.now() });
   return rows;
 }
 
@@ -176,8 +181,8 @@ export async function GET(request: NextRequest) {
   const q = (searchParams.get("q") || "").trim();
   const normalizedQ = normalizeText(q);
 
-  // Busca cidades já existentes no banco com cache de 60s para resposta instantânea
-  const dbLocations = await getCachedDbLocations();
+  // Busca cidades já existentes no banco para a marca ativa (cache de 60s)
+  const dbLocations = await getCachedDbLocations(auth.user.activeBrand);
   const cacheHeaders = { "Cache-Control": "private, max-age=300" };
 
   // Caso 1: Estado específico (UF válida entre os 27 estados)

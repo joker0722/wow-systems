@@ -2,6 +2,7 @@ import React from "react";
 import { notFound } from "next/navigation";
 import { CheckCircle2, Clock, ShieldCheck } from "lucide-react";
 import { prisma } from "@/lib/prisma";
+import { getBrandMeta, normalizeBrandKey } from "@/lib/brand";
 import { formatBRL } from "@/lib/constants";
 import { BrandLogo } from "@/components/BrandLogo";
 import { ProposalAcceptButton } from "@/components/ProposalAcceptButton";
@@ -37,12 +38,17 @@ export default async function PublicProposalPage(props: {
   }
 
   const priceFormatted = formatBRL(proposal.price);
+  const brand = normalizeBrandKey(proposal.brand);
+  const brandMeta = getBrandMeta(brand);
 
   return (
-    <main className="min-h-dvh bg-canvas px-4 py-8 text-ink sm:py-12">
+    <main
+      data-brand={brand === "VENDRA" ? "vendra" : "wow"}
+      className="min-h-dvh bg-canvas px-4 py-8 text-ink sm:py-12"
+    >
       <div className="mx-auto max-w-2xl space-y-6">
         <div className="flex items-center justify-between">
-          <BrandLogo />
+          <BrandLogo brand={brand} />
           <span className="rounded-lg border border-subtle bg-surface px-3 py-1 font-mono text-xs text-ink-secondary">
             #{proposal.slug.slice(-6).toUpperCase()}
           </span>
@@ -114,7 +120,7 @@ export default async function PublicProposalPage(props: {
         </section>
 
         <p className="text-center text-xs text-ink-muted">
-          WOW Systems — Soluções digitais sob medida para negócios locais.
+          {brandMeta.name} — Soluções digitais sob medida para negócios locais.
         </p>
       </div>
     </main>

@@ -2,9 +2,10 @@ import { prisma } from "@/lib/prisma";
 import type { BrandKey } from "@/lib/brand";
 import {
   normalizePhoneDigits,
-  sanitizeCsvText,
+  sanitizeControlChars,
   sanitizeOptionalUrl,
 } from "@/lib/security";
+import { BR_STATES } from "@/lib/constants";
 
 export const LEAD_EXPIRATION_HOURS = 24;
 
@@ -71,7 +72,6 @@ export async function releaseExpiredUncontactedLeads(options?: {
   if (!options?.force && now - lastCheck < EXPIRATION_CHECK_INTERVAL_MS) {
     return 0;
   }
-  lastExpirationCheckByScope.set(scopeKey, now);
   const cutoff = new Date(now - LEAD_EXPIRATION_HOURS * 60 * 60 * 1000);
   const result = await prisma.lead.updateMany({
     where: {
@@ -86,8 +86,11 @@ export async function releaseExpiredUncontactedLeads(options?: {
       status: "DISPONIVEL",
       assignedToId: null,
       assignedAt: null,
+      nextFollowUpAt: null,
+      followUpNote: null,
     },
   });
+  lastExpirationCheckByScope.set(scopeKey, now);
   return result.count;
 }
 
@@ -279,16 +282,36 @@ export async function importLeadsFromCsv(
   let skippedDuplicates = 0;
   const errors: string[] = [];
 
+  const validUfSet = new Set<string>(BR_STATES);
+  const rowsToInsert: Array<{
+    brand: BrandKey;
+    companyName: string;
+    niche: string;
+    phone: string;
+    city: string;
+    state: string;
+    address: string | null;
+    googleMapsUrl: string;
+    difficulties: string;
+    hasWebsite: boolean;
+    websiteUrl: string | null;
+    notes: string | null;
+    status: string;
+  }> = [];
+
   for (let i = 0; i < dataRows.length; i++) {
     const r = dataRows[i];
     const lineNo = i + 2;
-    const companyName = sanitizeCsvText(r[idxCompany] || "");
+    const companyName = sanitizeControlChars(r[idxCompany] || "");
     const phone = normalizePhoneDigits(r[idxPhone] || "");
-    const city = sanitizeCsvText(r[idxCity] || "");
-    const state = (sanitizeCsvText(idxState >= 0 ? r[idxState] || "SP" : "SP") || "SP")
+    const city = sanitizeControlChars(r[idxCity] || "");
+    const rawState = (sanitizeControlChars(idxState >= 0 ? r[idxState] || "SP" : "SP") || "SP")
       .toUpperCase()
       .slice(0, 2);
-    const niche = sanitizeCsvText(idxNiche >= 0 ? r[idxNiche] || "Serviços Locais" : "Serviços Locais") || "Serviços Locais";
+    const state = validUfSet.has(rawState) ? rawState : "SP";
+    const niche =
+      sanitizeControlChars(idxNiche >= 0 ? r[idxNiche] || "Serviços Locais" : "Serviços Locais") ||
+      "Serviços Locais";
 
     if (!companyName || phone.length < 8 || !city) {
       skipped++;
@@ -308,13 +331,13 @@ export async function importLeadsFromCsv(
     const googleMapsUrl =
       sanitizeOptionalUrl(idxMaps >= 0 ? r[idxMaps] : null) ??
       `https://maps.google.com/?q=${encodeURIComponent(`${companyName} ${city} ${state}`)}`;
-    const address = idxAddress >= 0 ? sanitizeCsvText(r[idxAddress] || "") || null : null;
-    const notes = idxNotes >= 0 ? sanitizeCsvText(r[idxNotes] || "") || null : null;
+    const address = idxAddress >= 0 ? sanitizeControlChars(r[idxAddress] || "") || null : null;
+    const notes = idxNotes >= 0 ? sanitizeControlChars(r[idxNotes] || "") || null : null;
 
     const rawDiffs = idxDiffs >= 0 ? r[idxDiffs] || "" : "";
     const parsedDiffs = rawDiffs
       .split(/[|,]/)
-      .map((d) => sanitizeCsvText(d))
+      .map((d) => sanitizeControlChars(d))
       .filter(Boolean);
 
     const difficulties =
@@ -324,26 +347,28 @@ export async function importLeadsFromCsv(
           ? ["Site Antigo / Lento"]
           : ["Não possui site"];
 
-    await prisma.lead.create({
-      data: {
-        brand,
-        companyName: companyName.slice(0, 140),
-        niche: niche.slice(0, 80),
-        phone,
-        city: city.slice(0, 80),
-        state,
-        address: address?.slice(0, 240) ?? null,
-        googleMapsUrl,
-        difficulties: JSON.stringify(difficulties),
-        hasWebsite: Boolean(websiteUrl),
-        websiteUrl,
-        notes: notes?.slice(0, 1000) ?? null,
-        status: "DISPONIVEL",
-      },
+    rowsToInsert.push({
+      brand,
+      companyName: companyName.slice(0, 140),
+      niche: niche.slice(0, 80),
+      phone,
+      city: city.slice(0, 80),
+      state,
+      address: address?.slice(0, 240) ?? null,
+      googleMapsUrl,
+      difficulties: JSON.stringify(difficulties),
+      hasWebsite: Boolean(websiteUrl),
+      websiteUrl,
+      notes: notes?.slice(0, 1000) ?? null,
+      status: "DISPONIVEL",
     });
     if (dedupePhone) dedupe.phones.add(dedupePhone);
     dedupe.companies.add(dedupeCompany);
     imported++;
+  }
+
+  if (rowsToInsert.length > 0) {
+    await prisma.lead.createMany({ data: rowsToInsert });
   }
 
   return { imported, skipped, skippedDuplicates, errors };

@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { requireAuth } from "@/lib/auth";
+import { normalizeBrandKey, userHasBrandAccess } from "@/lib/brand";
 import { SKETCH_STUDIO_ENABLED } from "@/lib/constants";
 import {
   createSafeSlug,
@@ -67,12 +68,40 @@ export async function GET(request: NextRequest) {
   }
   const auth = await requireAuth();
   if (auth.error) return auth.error;
+  const { user } = auth;
 
   const { searchParams } = new URL(request.url);
   const leadId = searchParams.get("leadId")?.trim() || undefined;
 
+  if (leadId) {
+    const lead = await prisma.lead.findUnique({
+      where: { id: leadId },
+      select: { id: true, brand: true, status: true, assignedToId: true },
+    });
+    if (!lead) {
+      return NextResponse.json({ error: "Lead não encontrado." }, { status: 404 });
+    }
+    if (!userHasBrandAccess(user.brandAccess, lead.brand)) {
+      return NextResponse.json({ error: "Sem permissão para esta marca." }, { status: 403 });
+    }
+    if (
+      user.role === "VENDEDOR" &&
+      lead.status !== "DISPONIVEL" &&
+      lead.assignedToId !== user.id
+    ) {
+      return NextResponse.json(
+        { error: "Sem permissão para visualizar esboços deste lead." },
+        { status: 403 }
+      );
+    }
+  }
+
   const previews = await prisma.sitePreview.findMany({
-    where: leadId ? { leadId } : {},
+    where: {
+      brand: user.activeBrand,
+      ...(leadId ? { leadId } : {}),
+      ...(user.role === "VENDEDOR" ? { createdById: user.id } : {}),
+    },
     orderBy: { createdAt: "desc" },
     take: 50,
     include: {
@@ -122,11 +151,18 @@ export async function POST(request: NextRequest) {
   let resolvedCity = data.city || null;
   let resolvedPhone = data.phone ? normalizePhoneDigits(data.phone) : null;
   let resolvedNiche = data.niche || "Negócio Local";
+  let targetBrand = user.activeBrand;
 
   if (data.leadId) {
     const lead = await prisma.lead.findUnique({ where: { id: data.leadId } });
     if (!lead) {
       return NextResponse.json({ error: "Lead vinculado não encontrado." }, { status: 404 });
+    }
+    if (!userHasBrandAccess(user.brandAccess, lead.brand)) {
+      return NextResponse.json(
+        { error: "Sem permissão para criar esboço para lead de outra marca." },
+        { status: 403 }
+      );
     }
     if (
       user.role === "VENDEDOR" &&
@@ -138,6 +174,7 @@ export async function POST(request: NextRequest) {
         { status: 403 }
       );
     }
+    targetBrand = normalizeBrandKey(lead.brand);
     resolvedCity = resolvedCity || `${lead.city} - ${lead.state}`;
     resolvedPhone = resolvedPhone || lead.phone;
     resolvedNiche = data.niche || lead.niche;
@@ -169,6 +206,7 @@ export async function POST(request: NextRequest) {
 
   const preview = await prisma.sitePreview.create({
     data: {
+      brand: targetBrand,
       slug,
       leadId: data.leadId || null,
       templateType: demandType,

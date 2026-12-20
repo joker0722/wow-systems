@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { requireAuth } from "@/lib/auth";
 import { searchGooglePlacesLeads } from "@/lib/google-places";
+import { consumeDistributedRateLimit } from "@/lib/rate-limit";
 import { validateSameOrigin } from "@/lib/security";
 import { filterOutExistingLeads } from "@/services/prospecting";
 
@@ -23,6 +24,18 @@ export async function POST(request: NextRequest) {
 
   const auth = await requireAuth();
   if (auth.error) return auth.error;
+
+  const bucket = await consumeDistributedRateLimit({
+    key: `places:${auth.user.id}`,
+    limit: 12,
+    windowMs: 60_000,
+  });
+  if (!bucket.allowed) {
+    return NextResponse.json(
+      { error: `Limite de buscas no Google Places atingido. Aguarde ${bucket.retryAfterSeconds}s.` },
+      { status: 429 }
+    );
+  }
 
   let body: unknown;
   try {

@@ -8,7 +8,8 @@ import { requireAuth } from "@/lib/auth";
 const SAFE_FILENAME_REGEX =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.(png|jpg|pdf)$/i;
 
-const UPLOAD_DIR = path.join(process.cwd(), "public", "uploads", "comprovantes");
+const UPLOAD_DIR = path.join(process.cwd(), "storage", "comprovantes");
+const LEGACY_UPLOAD_DIR = path.join(process.cwd(), "public", "uploads", "comprovantes");
 
 const MIME_BY_EXT: Record<string, string> = {
   ".png": "image/png",
@@ -73,6 +74,16 @@ export async function GET(
 
   const ext = path.extname(filename).toLowerCase();
   const fallbackContentType = MIME_BY_EXT[ext] || "application/octet-stream";
+  const isPdf = ext === ".pdf";
+  const responseHeaders: Record<string, string> = {
+    "Content-Type": fallbackContentType,
+    "Content-Disposition": isPdf
+      ? `attachment; filename="${filename}"`
+      : `inline; filename="${filename}"`,
+    "Content-Security-Policy": "default-src 'none'; sandbox",
+    "X-Content-Type-Options": "nosniff",
+    "Cache-Control": "private, max-age=3600",
+  };
 
   if (shouldUseVercelBlob()) {
     try {
@@ -83,37 +94,29 @@ export async function GET(
 
       return new NextResponse(result.stream, {
         status: 200,
-        headers: {
-          "Content-Type": result.blob.contentType || fallbackContentType,
-          "Content-Disposition": `inline; filename="${filename}"`,
-          "X-Content-Type-Options": "nosniff",
-          "Cache-Control": "private, max-age=3600",
-        },
+        headers: responseHeaders,
       });
     } catch {
       return NextResponse.json({ error: "Comprovante não encontrado." }, { status: 404 });
     }
   }
 
-  const fullPath = path.join(UPLOAD_DIR, filename);
-  const resolved = path.resolve(fullPath);
-  if (!resolved.startsWith(path.resolve(UPLOAD_DIR))) {
-    return NextResponse.json({ error: "Caminho inválido." }, { status: 400 });
+  for (const baseDir of [UPLOAD_DIR, LEGACY_UPLOAD_DIR]) {
+    const resolvedBase = path.resolve(baseDir);
+    const resolved = path.resolve(path.join(baseDir, filename));
+    if (!resolved.startsWith(resolvedBase + path.sep)) {
+      continue;
+    }
+    try {
+      const data = await fs.readFile(resolved);
+      return new NextResponse(data, {
+        status: 200,
+        headers: responseHeaders,
+      });
+    } catch {
+      // tenta próximo diretório
+    }
   }
 
-  try {
-    const data = await fs.readFile(resolved);
-
-    return new NextResponse(data, {
-      status: 200,
-      headers: {
-        "Content-Type": fallbackContentType,
-        "Content-Disposition": `inline; filename="${filename}"`,
-        "X-Content-Type-Options": "nosniff",
-        "Cache-Control": "private, max-age=3600",
-      },
-    });
-  } catch {
-    return NextResponse.json({ error: "Comprovante não encontrado." }, { status: 404 });
-  }
+  return NextResponse.json({ error: "Comprovante não encontrado." }, { status: 404 });
 }

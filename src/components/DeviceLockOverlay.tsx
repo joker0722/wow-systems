@@ -24,7 +24,7 @@ import type { CurrentUser } from "@/types/crm";
 type DeviceLockOverlayProps = {
   reason: "manual" | "inactivity";
   user: CurrentUser;
-  savedDevice: SavedDeviceHint;
+  savedDevice: SavedDeviceHint | null;
   onUnlock: () => void;
   onRevokedOrLogout: () => Promise<void>;
 };
@@ -37,12 +37,12 @@ export function DeviceLockOverlay({
   onRevokedOrLogout,
 }: DeviceLockOverlayProps) {
   const [busy, setBusy] = useState(false);
-  const [showPinFallback, setShowPinFallback] = useState(false);
+  const [showPinFallback, setShowPinFallback] = useState(!savedDevice);
   const [pinInput, setPinInput] = useState("");
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
   const handleBiometricUnlock = async () => {
-    if (busy) return;
+    if (busy || !savedDevice) return;
     setBusy(true);
     setErrorMsg(null);
     try {
@@ -132,6 +132,12 @@ export function DeviceLockOverlay({
       writeAppLockedState(null);
       touchLastActivity();
       if (data.user.id !== user.id) {
+        clearSavedDeviceHint();
+        try {
+          window.sessionStorage.clear();
+        } catch {
+          // ignora
+        }
         window.location.reload();
         return;
       }
@@ -181,7 +187,7 @@ export function DeviceLockOverlay({
               <div className="truncate text-xs font-semibold text-ink">{user.name}</div>
               <div className="mt-0.5 flex items-center gap-1.5 text-[11px] text-ink-muted">
                 <Smartphone className="h-3 w-3 shrink-0 text-emerald-brand" />
-                <span className="truncate">{savedDevice.deviceName}</span>
+                <span className="truncate">{savedDevice?.deviceName || "Sessão protegida"}</span>
               </div>
             </div>
           </div>
@@ -196,7 +202,7 @@ export function DeviceLockOverlay({
             </div>
           )}
 
-          {!showPinFallback ? (
+          {!showPinFallback && savedDevice ? (
             <div className="mt-5 space-y-2.5">
               <button
                 type="button"

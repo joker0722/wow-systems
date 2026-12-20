@@ -339,40 +339,77 @@ export async function POST(request: NextRequest) {
 
   const sellerId = lead.assignedToId ?? user.id;
 
-  const sale = await prisma.$transaction(async (tx) => {
-    const created = await tx.sale.create({
-      data: {
-        brand: lead.brand,
-        leadId: lead.id,
-        sellerId,
-        amount: data.amount,
-        paymentMethod: data.paymentMethod,
-        receiptUrl: data.receiptUrl,
-        receiptOriginalName: data.receiptOriginalName || filename,
-        receiptMimeType: data.receiptMimeType || null,
-        status: "PENDENTE",
-        notes: data.notes || null,
-      },
-      include: {
-        lead: {
-          select: { id: true, companyName: true, city: true, state: true, niche: true, phone: true },
-        },
-        seller: { select: { id: true, name: true, role: true } },
-      },
-    });
-
-    await tx.lead.update({
-      where: { id: lead.id },
-      data: {
-        status: "FECHADO",
-        assignedToId: sellerId,
-        assignedAt: lead.assignedAt ?? new Date(),
-        contactedAt: lead.contactedAt ?? new Date(),
-      },
-    });
-
-    return created;
+  // Impede reutilização do mesmo comprovante em múltiplas vendas
+  const duplicateReceipt = await prisma.sale.findFirst({
+    where: { receiptUrl: data.receiptUrl },
+    select: { id: true },
   });
+  if (duplicateReceipt) {
+    return NextResponse.json(
+      { error: "Este comprovante já foi utilizado em outra venda. Envie o comprovante específico desta venda." },
+      { status: 409 }
+    );
+  }
+
+  let sale;
+  try {
+    sale = await prisma.$transaction(async (tx) => {
+      // Lock condicional atômico: garante que duas requisições simultâneas nunca fechem o mesmo lead 2x
+      const locked = await tx.lead.updateMany({
+        where: { id: lead.id, status: { not: "FECHADO" } },
+        data: {
+          status: "FECHADO",
+          assignedToId: sellerId,
+          assignedAt: lead.assignedAt ?? new Date(),
+          contactedAt: lead.contactedAt ?? new Date(),
+        },
+      });
+
+      if (locked.count === 0) {
+        throw new Error("LEAD_ALREADY_CLOSED");
+      }
+
+      const created = await tx.sale.create({
+        data: {
+          brand: lead.brand,
+          leadId: lead.id,
+          sellerId,
+          amount: data.amount,
+          paymentMethod: data.paymentMethod,
+          receiptUrl: data.receiptUrl,
+          receiptOriginalName: data.receiptOriginalName || filename,
+          receiptMimeType: data.receiptMimeType || null,
+          status: "PENDENTE",
+          notes: data.notes || null,
+        },
+        include: {
+          lead: {
+            select: { id: true, companyName: true, city: true, state: true, niche: true, phone: true },
+          },
+          seller: { select: { id: true, name: true, role: true } },
+        },
+      });
+
+      await tx.leadActivity.create({
+        data: {
+          leadId: lead.id,
+          actorId: user.id,
+          type: "SALE_CLOSED",
+          description: `Venda registrada no valor de R$ ${data.amount.toFixed(2).replace(".", ",")} (${data.paymentMethod}) por ${user.name}`,
+        },
+      });
+
+      return created;
+    });
+  } catch (err) {
+    if (err instanceof Error && err.message === "LEAD_ALREADY_CLOSED") {
+      return NextResponse.json(
+        { error: "Este lead já possui fechamento registrado." },
+        { status: 409 }
+      );
+    }
+    throw err;
+  }
 
   return NextResponse.json({ sale }, { status: 201 });
 }

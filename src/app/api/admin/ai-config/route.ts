@@ -29,6 +29,13 @@ export async function POST(request: NextRequest) {
   const auth = await requireAdmin();
   if (auth.error) return auth.error;
 
+  if (auth.user.brandAccess !== "BOTH") {
+    return NextResponse.json(
+      { error: "Somente administradores com acesso multi-marca (WOW + Vendra) podem alterar chaves globais de IA." },
+      { status: 403 }
+    );
+  }
+
   let body: unknown;
   try {
     body = await request.json();
