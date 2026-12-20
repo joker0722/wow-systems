@@ -171,6 +171,7 @@ export function AdminPanelView({
   const [confirmClearLeadsOpen, setConfirmClearLeadsOpen] = useState(false);
   const [clearingLeads, setClearingLeads] = useState(false);
   const [editGoalsTarget, setEditGoalsTarget] = useState<AdminUserItem | null>(null);
+  const [editName, setEditName] = useState("");
   const [editBrandAccess, setEditBrandAccess] = useState<BrandAccess>("WOW");
   const [editRole, setEditRole] = useState<UserRole>("VENDEDOR");
   const [editDailyGoal, setEditDailyGoal] = useState("25");
@@ -180,6 +181,7 @@ export function AdminPanelView({
 
   const openEditUserModal = (u: AdminUserItem) => {
     setEditGoalsTarget(u);
+    setEditName(u.name);
     setEditBrandAccess(u.brandAccess || "WOW");
     setEditRole(u.role);
     setEditDailyGoal(String(u.dailyGoal));
@@ -548,16 +550,24 @@ export function AdminPanelView({
   const handleSaveUserGoals = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!editGoalsTarget) return;
+    const trimmedName = editName.trim();
+    if (trimmedName.length < 2 || trimmedName.length > 80) {
+      onNotify("O nome do colaborador deve ter entre 2 e 80 caracteres.", "error");
+      return;
+    }
+
     setSavingGoals(true);
     try {
-      const brandChangedOnSelf =
+      const selfProfileChanged =
         editGoalsTarget.id === currentUserId &&
-        editBrandAccess !== editGoalsTarget.brandAccess;
+        (editBrandAccess !== editGoalsTarget.brandAccess ||
+          trimmedName !== editGoalsTarget.name);
 
       const res = await fetch(`/api/admin/users/${editGoalsTarget.id}`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
+          name: trimmedName,
           ...(canManageBothBrands ? { brandAccess: editBrandAccess } : {}),
           ...(editGoalsTarget.id !== currentUserId ? { role: editRole } : {}),
           dailyGoal: Math.max(1, Math.min(500, Math.round(Number(editDailyGoal) || 25))),
@@ -574,8 +584,8 @@ export function AdminPanelView({
         return;
       }
       setEditGoalsTarget(null);
-      onNotify(`Configurações de ${editGoalsTarget.name} atualizadas.`);
-      if (brandChangedOnSelf) {
+      onNotify(`Dados de ${trimmedName} atualizados.`);
+      if (selfProfileChanged) {
         window.location.reload();
         return;
       }
@@ -1799,8 +1809,28 @@ export function AdminPanelView({
                 Editar colaborador — {editGoalsTarget.name}
               </h3>
               <p className="mt-0.5 text-xs text-ink-secondary">
-                Configure a marca (visual e base de leads), cargo, comissão e metas.
+                Altere o nome, marca (visual e base de leads), cargo, comissão e metas.
               </p>
+            </div>
+
+            <div>
+              <label
+                htmlFor="edit-user-name"
+                className="mb-1 block text-xs font-medium text-ink-secondary"
+              >
+                Nome do colaborador *
+              </label>
+              <input
+                id="edit-user-name"
+                type="text"
+                required
+                minLength={2}
+                maxLength={80}
+                value={editName}
+                onChange={(e) => setEditName(e.target.value)}
+                placeholder="Ex: Marcos Silva"
+                className="h-10 w-full rounded-lg border border-subtle bg-canvas px-3 text-base text-ink placeholder:text-ink-muted focus:border-crimson sm:text-xs"
+              />
             </div>
 
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
