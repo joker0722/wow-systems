@@ -68,10 +68,16 @@ export default function LoginPage() {
     let resolvedBrand: BrandKey = readStoredBrand();
     try {
       const params = new URLSearchParams(window.location.search);
+      if (params.get("expired") === "1") {
+        clearSavedDeviceHint();
+        setSavedDevice(null);
+        setAuthMode("pin");
+        setErrorMsg("Sua sessão foi encerrada ou o usuário não está mais ativo. Faça login novamente.");
+      }
       const queryBrand = params.get("marca") || params.get("brand");
       if (queryBrand) {
         resolvedBrand = normalizeBrandKey(queryBrand);
-      } else if (hint?.activeBrand) {
+      } else if (hint?.activeBrand && params.get("expired") !== "1") {
         resolvedBrand = normalizeBrandKey(hint.activeBrand);
       }
     } catch {

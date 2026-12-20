@@ -10,7 +10,7 @@ export const dynamic = "force-dynamic";
 export default async function HomePage() {
   const user = await getSessionUser({ allowLocked: true });
   if (!user) {
-    redirect("/login");
+    redirect("/login?expired=1");
   }
 
   const hdrs = await headers();

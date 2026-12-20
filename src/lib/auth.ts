@@ -199,13 +199,12 @@ export async function requireAuth(): Promise<
 > {
   const user = await getSessionUser({ allowLocked: true });
   if (!user) {
-    return {
-      user: null,
-      error: NextResponse.json(
-        { error: "Sessão inválida ou expirada. Faça login novamente." },
-        { status: 401 }
-      ),
-    };
+    const res = NextResponse.json(
+      { error: "Sessão inválida ou expirada. Faça login novamente." },
+      { status: 401 }
+    );
+    clearSessionCookie(res);
+    return { user: null, error: res };
   }
   if (user.locked) {
     return {

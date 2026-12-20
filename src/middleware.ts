@@ -130,6 +130,18 @@ export async function middleware(request: NextRequest) {
   const { authenticated, locked } = await inspectJwt(token);
 
   if (pathname === "/login") {
+    const expiredFlag = request.nextUrl.searchParams.get("expired") === "1";
+    if (expiredFlag) {
+      const response = NextResponse.next();
+      response.cookies.set(SESSION_COOKIE_NAME, "", {
+        httpOnly: true,
+        sameSite: "lax",
+        secure: process.env.NODE_ENV === "production",
+        path: "/",
+        maxAge: 0,
+      });
+      return response;
+    }
     if (authenticated && !locked) {
       const homeUrl = request.nextUrl.clone();
       homeUrl.pathname = "/";

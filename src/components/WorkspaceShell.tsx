@@ -255,10 +255,25 @@ export function WorkspaceShell({
     applyBrandToDocument(user.activeBrand);
   }, [user.activeBrand]);
 
+  const sessionRedirectingRef = useRef(false);
+
+  const handleInvalidSession = useCallback(() => {
+    if (sessionRedirectingRef.current) return;
+    sessionRedirectingRef.current = true;
+    writeAppLockedState(null);
+    clearSavedDeviceHint();
+    clearAllWorkspaceSnapshots();
+    window.location.replace("/login?expired=1");
+  }, []);
+
   const fetchUserDevices = useCallback(async () => {
     setLoadingDevices(true);
     try {
       const res = await fetch("/api/auth/webauthn/devices", { cache: "no-store" });
+      if (res.status === 401) {
+        handleInvalidSession();
+        return;
+      }
       if (!res.ok) return;
       const data = (await res.json()) as { devices?: DeviceCredentialItem[] };
       const list = Array.isArray(data.devices) ? data.devices : [];
@@ -280,7 +295,23 @@ export function WorkspaceShell({
     } finally {
       setLoadingDevices(false);
     }
-  }, [user.id]);
+  }, [handleInvalidSession, user.id]);
+
+  // Verifica se a conta ainda existe/está ativa ao voltar para a aba
+  useEffect(() => {
+    const checkSessionAlive = () => {
+      if (document.visibilityState !== "visible") return;
+      void fetch("/api/auth/me", { cache: "no-store" })
+        .then((res) => {
+          if (res.status === 401) {
+            handleInvalidSession();
+          }
+        })
+        .catch(() => {});
+    };
+    document.addEventListener("visibilitychange", checkSessionAlive);
+    return () => document.removeEventListener("visibilitychange", checkSessionAlive);
+  }, [handleInvalidSession]);
 
   // Inicializa suporte a biometria, dispositivos salvos e estado de bloqueio
   useEffect(() => {
@@ -573,7 +604,7 @@ export function WorkspaceShell({
         signal: controller.signal,
       });
       if (res.status === 401) {
-        router.replace("/login");
+        handleInvalidSession();
         return;
       }
       if (res.status === 423) {
@@ -613,7 +644,7 @@ export function WorkspaceShell({
     currentLeadsQueryKey,
     debouncedQuery,
     difficultyTab,
-    router,
+    handleInvalidSession,
     selectedCities,
     selectedNiche,
     selectedState,
@@ -621,15 +652,23 @@ export function WorkspaceShell({
 
   const fetchScripts = useCallback(async () => {
     const res = await fetch("/api/scripts", { cache: "no-store" });
+    if (res.status === 401) {
+      handleInvalidSession();
+      return;
+    }
     if (!res.ok) return;
     const data = (await res.json()) as { scripts: ScriptItem[] };
     setScripts(data.scripts);
-  }, []);
+  }, [handleInvalidSession]);
 
   const fetchSales = useCallback(async () => {
     setSalesLoading(true);
     try {
       const res = await fetch("/api/sales", { cache: "no-store" });
+      if (res.status === 401) {
+        handleInvalidSession();
+        return;
+      }
       if (!res.ok) return;
       const data = (await res.json()) as { sales: SaleItem[]; summary: SalesSummary };
       setSales(data.sales);
