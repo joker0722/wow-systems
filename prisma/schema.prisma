@@ -249,3 +249,21 @@ model Proposal {
   @@index([brand, createdAt])
   @@index([leadId, createdAt])
 }
+
+model WhatsAppDispatch {
+  id String @id @default(cuid())
+  brand String
+  phone String
+  leadId String
+  consent String
+  state String @default("PENDING")
+  messageId String? @unique
+  createdAt DateTime @default(now())
+  @@unique([brand, phone])
+  @@index([brand, state])
+}
+
+model WhatsAppEvent {
+  id String @id
+  createdAt DateTime @default(now())
+}

@@ -1,0 +1,25 @@
+name: WOW Windows
+on:
+  workflow_dispatch:
+    inputs:
+      url:
+        description: Origem HTTPS da WOW sem caminho
+        required: true
+        type: string
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Compilar lançador
+        env:
+          WOW_URL: ${{ inputs.url }}
+        run: |
+          if ($env:WOW_URL -cnotmatch '^https://[A-Za-z0-9.-]+\.[A-Za-z]+/?$') { throw 'URL inválida' }
+          rustc --edition 2021 -O desktop/main.rs -o WOW.exe
+      - uses: actions/upload-artifact@v4
+        with:
+          name: WOW-Windows
+          path: WOW.exe

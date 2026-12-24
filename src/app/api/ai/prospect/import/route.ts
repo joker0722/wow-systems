@@ -1,3 +1,5 @@
+import { dispatch } from "@/lib/whatsapp";
+import { after } from "next/server";
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
@@ -115,7 +117,9 @@ export async function POST(request: NextRequest) {
   }
 
   if (rowsToInsert.length > 0) {
-    await prisma.lead.createMany({ data: rowsToInsert });
+    const created = await prisma.lead.createManyAndReturn({ data: rowsToInsert, select: { id: true } });
+    if (brand === process.env.WA_BRAND && auth.user.role === "ADMIN")
+      after(() => dispatch(created.map(row => row.id)));
   }
 
   return NextResponse.json({ imported, skippedDuplicates }, { status: 201 });

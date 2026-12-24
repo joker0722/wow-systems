@@ -27,6 +27,7 @@ import {
 } from "lucide-react";
 import { BrandLogo } from "@/components/BrandLogo";
 import { ThemeToggle } from "@/components/ThemeToggle";
+import { WhatsAppAlerts } from "@/components/WhatsAppAlerts";
 import { InstallAppButton } from "@/components/PwaRegister";
 import { DeviceLockOverlay } from "@/components/DeviceLockOverlay";
 import { DeviceSecurityModal } from "@/components/DeviceSecurityModal";
@@ -1349,6 +1350,7 @@ export function WorkspaceShell({
 
         {/* Rodapé limpo: Instalar App (mobile) + Fuso Horário compacto + Sessão & Sair */}
         <div className="space-y-3 border-t border-subtle p-3.5">
+          <WhatsAppAlerts key={sessionStorageKey} scope={sessionStorageKey} />
           <InstallAppButton />
 
           <div className="space-y-2 rounded-xl border border-subtle bg-elevated/55 p-2.5">

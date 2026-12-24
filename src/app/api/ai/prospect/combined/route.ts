@@ -6,7 +6,7 @@ import { classifyBrazilianPhone } from "@/lib/constants";
 import { checkUserAiRateLimit, prospectLeadsWithGemini } from "@/lib/gemini";
 import { searchOsmRealLeads } from "@/lib/osm-places";
 import { normalizePhoneDigits, validateSameOrigin } from "@/lib/security";
-import { filterOutExistingLeads } from "@/services/prospecting";
+import { filterOutExistingLeads, normalizeDedupePhone } from "@/services/prospecting";
 import type { DiscoveredLeadCandidate } from "@/types/crm";
 
 export const maxDuration = 60;
@@ -134,7 +134,8 @@ export async function POST(request: NextRequest) {
         .replace(/[^a-z0-9]/g, "");
       const digits = normalizePhoneDigits(item.phone);
       const phoneInfo = classifyBrazilianPhone(digits);
-      const phoneKey = phoneInfo.type !== "NONE" ? digits.slice(-10) : null;
+      if (onlyWhatsApp && phoneInfo.type !== "MOBILE") continue;
+      const phoneKey = phoneInfo.type !== "NONE" ? normalizeDedupePhone(digits) : null;
       const phoneRank =
         phoneInfo.type === "MOBILE" ? 2 : phoneInfo.type === "LANDLINE" ? 1 : 0;
 

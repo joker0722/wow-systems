@@ -99,7 +99,8 @@ export async function GET(request: NextRequest) {
     const qCondition = [
       { companyName: { contains: q, mode: "insensitive" } },
       { niche: { contains: q, mode: "insensitive" } },
-      { phone: { contains: q, mode: "insensitive" } },
+      { phone: { contains: /^[+()\d.\s-]+$/.test(q) && /\d/.test(q)
+        ? normalizePhoneDigits(q).replace(/^55(?=\d{10,11}$)/, "") : q, mode: "insensitive" } },
       { city: { contains: q, mode: "insensitive" } },
     ];
     if (where.OR) {

@@ -115,6 +115,7 @@ export async function middleware(request: NextRequest) {
   }
 
   if (
+    pathname === "/api/whatsapp/webhook" ||
     pathname === "/api/health" ||
     pathname === "/api/auth/login" ||
     pathname === "/api/auth/logout" ||
