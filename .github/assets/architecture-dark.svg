@@ -1,0 +1,88 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 260" width="1200" height="260" fill="none" role="img" aria-label="Arquitetura da WOW Systems: Interface e PWA, Auth e Borda, Core CRM, Dados e Comprovantes, IA e Mensageria">
+  <defs>
+    <clipPath id="wow-arch-dark-clip">
+      <rect x="0.5" y="0.5" width="1199" height="259" rx="16"/>
+    </clipPath>
+    <pattern id="wow-arch-dark-grid" width="32" height="32" patternUnits="userSpaceOnUse">
+      <path d="M 32 0 L 0 0 0 32" fill="none" stroke="#FFFFFF" stroke-opacity="0.028" stroke-width="1"/>
+    </pattern>
+    <linearGradient id="wow-arch-dark-core" x1="548" y1="99" x2="782" y2="203" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#E6192E" stop-opacity="0.16"/>
+      <stop offset="1" stop-color="#171B24" stop-opacity="0.96"/>
+    </linearGradient>
+  </defs>
+
+  <!-- Canvas & Grid -->
+  <g clip-path="url(#wow-arch-dark-clip)">
+    <rect x="0" y="0" width="1200" height="260" fill="#06070A"/>
+    <rect x="0" y="0" width="1200" height="260" fill="url(#wow-arch-dark-grid)"/>
+    <rect x="36" y="0" width="76" height="2.5" rx="1.25" fill="#E6192E"/>
+  </g>
+  <rect x="0.5" y="0.5" width="1199" height="259" rx="16" stroke="#222735" stroke-width="1"/>
+
+  <!-- Top Architectural Header -->
+  <text x="36" y="34" fill="#767E93" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="10.5" font-weight="700" letter-spacing="1.2">ARQUITETURA DO SISTEMA <tspan fill="#E6192E">//</tspan> FLUXO DE CAMADAS</text>
+  <text x="1164" y="34" text-anchor="end" fill="#767E93" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="10" font-weight="600" letter-spacing="0.8">WOW SYSTEMS &amp; VENDRA</text>
+  <line x1="36" y1="48" x2="1164" y2="48" stroke="#222735" stroke-width="1"/>
+
+  <!-- CONNECTORS -->
+  <!-- 01 -> 02 -->
+  <line x1="270" y1="151" x2="291" y2="151" stroke="#4B556F" stroke-width="1.5"/>
+  <path d="M290 146.5 L297.5 151 L290 155.5 Z" fill="#8C95AD"/>
+
+  <!-- 02 -> 03 -->
+  <line x1="520" y1="151" x2="541" y2="151" stroke="#4B556F" stroke-width="1.5"/>
+  <path d="M540 146.5 L547.5 151 L540 155.5 Z" fill="#E6192E"/>
+
+  <!-- 03 -> 04 (smooth bifurcation up) -->
+  <path d="M782 151 C806 151, 804 108, 821 108" stroke="#E6192E" stroke-opacity="0.85" stroke-width="1.5" fill="none"/>
+  <path d="M820 103.5 L827.5 108 L820 112.5 Z" fill="#E6192E"/>
+
+  <!-- 03 -> 05 (smooth bifurcation down) -->
+  <path d="M782 151 C806 151, 804 194, 821 194" stroke="#E6192E" stroke-opacity="0.85" stroke-width="1.5" fill="none"/>
+  <path d="M820 189.5 L827.5 194 L820 198.5 Z" fill="#E6192E"/>
+
+  <!-- NODE 01: INTERFACE & PWA -->
+  <g>
+    <rect x="36" y="99" width="234" height="104" rx="10" fill="#101219" stroke="#222735" stroke-width="1"/>
+    <line x1="48" y1="100" x2="258" y2="100" stroke="#FFFFFF" stroke-opacity="0.06" stroke-width="1"/>
+    <text x="52" y="125" fill="#767E93" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="10" font-weight="700" letter-spacing="0.9">01 · INTERFACE &amp; PWA</text>
+    <text x="52" y="154" fill="#F5F6FA" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="13.5" font-weight="700">Next.js 15 · Tailwind v4</text>
+    <text x="52" y="180" fill="#B1B7C7" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" font-weight="500">WOW Systems &amp; Vendra</text>
+  </g>
+
+  <!-- NODE 02: AUTH & BORDA -->
+  <g>
+    <rect x="298" y="99" width="222" height="104" rx="10" fill="#101219" stroke="#222735" stroke-width="1"/>
+    <line x1="310" y1="100" x2="508" y2="100" stroke="#FFFFFF" stroke-opacity="0.06" stroke-width="1"/>
+    <text x="314" y="125" fill="#767E93" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="10" font-weight="700" letter-spacing="0.9">02 · AUTH &amp; BORDA</text>
+    <text x="314" y="154" fill="#F5F6FA" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="13.5" font-weight="700">Edge JWT · PIN bcrypt</text>
+    <text x="314" y="180" fill="#B1B7C7" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" font-weight="500">WebAuthn · Rate Limit</text>
+  </g>
+
+  <!-- NODE 03: CORE CRM (Highlighted Accent Node) -->
+  <g>
+    <rect x="548" y="99" width="234" height="104" rx="10" fill="url(#wow-arch-dark-core)" stroke="#E6192E" stroke-width="1.5"/>
+    <rect x="564" y="99" width="56" height="3" rx="1.5" fill="#E6192E"/>
+    <text x="564" y="125" fill="#FF4D5E" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="10" font-weight="700" letter-spacing="1.0">03 · CORE CRM</text>
+    <text x="564" y="154" fill="#F5F6FA" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="15" font-weight="700">Funil &amp; Regras</text>
+    <text x="564" y="180" fill="#B1B7C7" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" font-weight="500">Lock Atômico · Kanban · Zod</text>
+    <circle cx="782" cy="151" r="3.5" fill="#E6192E"/>
+  </g>
+
+  <!-- NODE 04: DADOS & COMPROVANTES -->
+  <g>
+    <rect x="828" y="72" width="336" height="72" rx="10" fill="#101219" stroke="#353D52" stroke-width="1"/>
+    <rect x="838" y="84" width="3" height="48" rx="1.5" fill="#10B981"/>
+    <text x="852" y="100" fill="#10B981" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="10" font-weight="700" letter-spacing="0.9">04 · DADOS &amp; COMPROVANTES</text>
+    <text x="852" y="125" fill="#F5F6FA" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12.5" font-weight="600">PostgreSQL · Prisma · Vercel Blob Privado</text>
+  </g>
+
+  <!-- NODE 05: IA & MENSAGERIA -->
+  <g>
+    <rect x="828" y="158" width="336" height="72" rx="10" fill="#101219" stroke="#353D52" stroke-width="1"/>
+    <rect x="838" y="170" width="3" height="48" rx="1.5" fill="#E6192E"/>
+    <text x="852" y="186" fill="#B1B7C7" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="10" font-weight="700" letter-spacing="0.9">05 · IA &amp; MENSAGERIA</text>
+    <text x="852" y="211" fill="#F5F6FA" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12.5" font-weight="600">Google Gemini · WhatsApp Meta API · IBGE</text>
+  </g>
+</svg>

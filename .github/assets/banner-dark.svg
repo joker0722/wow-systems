@@ -1,0 +1,116 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 295" width="1200" height="295" fill="none" role="img" aria-label="WOW Systems — CRM Multi-Marca: Prospecção Ativa, Vendas, WhatsApp e Copiloto IA">
+  <defs>
+    <clipPath id="wow-dark-clip">
+      <rect x="0.5" y="0.5" width="1199" height="294" rx="16"/>
+    </clipPath>
+    <pattern id="wow-dark-grid" width="32" height="32" patternUnits="userSpaceOnUse">
+      <path d="M 32 0 L 0 0 0 32" fill="none" stroke="#FFFFFF" stroke-opacity="0.032" stroke-width="1"/>
+    </pattern>
+    <radialGradient id="wow-dark-ambient" cx="0" cy="0" r="1" gradientUnits="userSpaceOnUse" gradientTransform="translate(1030 34) rotate(138) scale(430 270)">
+      <stop offset="0" stop-color="#E6192E" stop-opacity="0.14"/>
+      <stop offset="0.55" stop-color="#E6192E" stop-opacity="0.035"/>
+      <stop offset="1" stop-color="#06070A" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="wow-dark-panel-bg" x1="780" y1="34" x2="1152" y2="261" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#131620"/>
+      <stop offset="1" stop-color="#101219"/>
+    </linearGradient>
+    <linearGradient id="wow-dark-divider" x1="756" y1="30" x2="756" y2="265" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#222735" stop-opacity="0"/>
+      <stop offset="0.2" stop-color="#222735" stop-opacity="0.9"/>
+      <stop offset="0.8" stop-color="#222735" stop-opacity="0.9"/>
+      <stop offset="1" stop-color="#222735" stop-opacity="0"/>
+    </linearGradient>
+  </defs>
+
+  <!-- Canvas & Architectural Grid -->
+  <g clip-path="url(#wow-dark-clip)">
+    <rect x="0" y="0" width="1200" height="295" fill="#06070A"/>
+    <rect x="0" y="0" width="1200" height="295" fill="url(#wow-dark-grid)"/>
+    <rect x="0" y="0" width="1200" height="295" fill="url(#wow-dark-ambient)"/>
+    <!-- Precision top crimson rule -->
+    <rect x="48" y="0" width="108" height="3" rx="1.5" fill="#E6192E"/>
+    <!-- Subtle inner top rim highlight -->
+    <line x1="16" y1="1.5" x2="1184" y2="1.5" stroke="#FFFFFF" stroke-opacity="0.06" stroke-width="1"/>
+  </g>
+
+  <!-- Outer Crisp Frame -->
+  <rect x="0.5" y="0.5" width="1199" height="294" rx="16" stroke="#222735" stroke-width="1"/>
+
+  <!-- Subtle Structural Column Divider -->
+  <line x1="756" y1="30" x2="756" y2="265" stroke="url(#wow-dark-divider)" stroke-width="1"/>
+
+  <!-- LEFT COLUMN (x=48..740) -->
+  <!-- Brand Icon Plate + Faithful Axis W Monogram -->
+  <g>
+    <rect x="48" y="42" width="44" height="44" rx="10" fill="#101219" stroke="#353D52" stroke-width="1"/>
+    <line x1="56" y1="43" x2="84" y2="43" stroke="#FFFFFF" stroke-opacity="0.12" stroke-width="1"/>
+    <g transform="translate(53.36, 47.49) scale(0.52)">
+      <path d="M5.5 16H13.3L21.2 40.6L26.2 26.8H30.2L22.6 48H15.8L5.5 16Z" fill="#FFFFFF"/>
+      <path d="M58.5 16H50.7L42.8 40.6L37.8 26.8H33.8L41.4 48H48.2L58.5 16Z" fill="#FFFFFF"/>
+      <path d="M32 15.5L36.8 24.2H27.2L32 15.5Z" fill="#E6192E"/>
+    </g>
+  </g>
+
+  <!-- Eyebrow Accent Bar + Eyebrow Label -->
+  <rect x="106" y="62.5" width="16" height="2.5" rx="1.25" fill="#E6192E"/>
+  <text x="130" y="67.5" fill="#B1B7C7" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="11.5" font-weight="700" letter-spacing="1.2">CRM MULTI-MARCA <tspan fill="#E6192E">//</tspan> WOW SYSTEMS &amp; VENDRA</text>
+
+  <!-- Main Display Title -->
+  <text x="48" y="140" fill="#F5F6FA" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="40" font-weight="700" letter-spacing="-0.8">WOW Systems</text>
+
+  <!-- Subtitle -->
+  <text x="48" y="178" fill="#B1B7C7" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="17" font-weight="500">Prospecção Ativa, Vendas, WhatsApp &amp; Copiloto IA</text>
+
+  <!-- 4 Clean Stack Pills -->
+  <g font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12.5" font-weight="600" text-anchor="middle">
+    <!-- Pill 1: Next.js 15 -->
+    <rect x="48" y="214" width="108" height="34" rx="8" fill="#171B24" stroke="#222735" stroke-width="1"/>
+    <text x="102" y="235.5" fill="#F5F6FA">Next.js 15</text>
+
+    <!-- Pill 2: WebAuthn + PIN -->
+    <rect x="166" y="214" width="148" height="34" rx="8" fill="#171B24" stroke="#222735" stroke-width="1"/>
+    <text x="240" y="235.5" fill="#F5F6FA">WebAuthn + PIN</text>
+
+    <!-- Pill 3: Google Gemini -->
+    <rect x="324" y="214" width="136" height="34" rx="8" fill="#171B24" stroke="#222735" stroke-width="1"/>
+    <text x="392" y="235.5" fill="#F5F6FA">Google Gemini</text>
+
+    <!-- Pill 4: PWA Instalável -->
+    <rect x="470" y="214" width="140" height="34" rx="8" fill="#171B24" stroke="#222735" stroke-width="1"/>
+    <text x="540" y="235.5" fill="#F5F6FA">PWA Instalável</text>
+  </g>
+
+  <!-- RIGHT COLUMN — ARCHITECTURAL COMMAND PANEL (x=780..1152) -->
+  <g>
+    <rect x="780" y="34" width="372" height="227" rx="12" fill="url(#wow-dark-panel-bg)" stroke="#353D52" stroke-width="1"/>
+    <line x1="792" y1="35" x2="1140" y2="35" stroke="#FFFFFF" stroke-opacity="0.08" stroke-width="1"/>
+
+    <!-- Fact Row 1: COBERTURA -->
+    <rect x="796" y="48" width="340" height="48" rx="8" fill="#171B24" stroke="#222735" stroke-width="1"/>
+    <rect x="806" y="58" width="3" height="28" rx="1.5" fill="#E6192E"/>
+    <text x="820" y="67" fill="#767E93" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="10" font-weight="700" letter-spacing="1.2">COBERTURA</text>
+    <text x="820" y="85" fill="#F5F6FA" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="13.5" font-weight="600">27 UF · 5.571 cidades (IBGE)</text>
+
+    <!-- Fact Row 2: SEGURANÇA -->
+    <rect x="796" y="104" width="340" height="48" rx="8" fill="#171B24" stroke="#222735" stroke-width="1"/>
+    <rect x="806" y="114" width="3" height="28" rx="1.5" fill="#E6192E" fill-opacity="0.72"/>
+    <text x="820" y="123" fill="#767E93" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="10" font-weight="700" letter-spacing="1.2">SEGURANÇA</text>
+    <text x="820" y="141" fill="#F5F6FA" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="13.5" font-weight="600">JWT · AES-256 · Rate Limit</text>
+
+    <!-- Fact Row 3: OPERAÇÃO -->
+    <rect x="796" y="160" width="340" height="48" rx="8" fill="#171B24" stroke="#222735" stroke-width="1"/>
+    <rect x="806" y="170" width="3" height="28" rx="1.5" fill="#E6192E" fill-opacity="0.46"/>
+    <text x="820" y="179" fill="#767E93" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="10" font-weight="700" letter-spacing="1.2">OPERAÇÃO</text>
+    <text x="820" y="197" fill="#F5F6FA" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="13.5" font-weight="600">Multi-marca WOW &amp; Vendra</text>
+
+    <!-- Footer Divider -->
+    <line x1="796" y1="220" x2="1136" y2="220" stroke="#222735" stroke-width="1"/>
+
+    <!-- Footer Live Status & Domain -->
+    <circle cx="806" cy="240" r="7.5" fill="#10B981" fill-opacity="0.16"/>
+    <circle cx="806" cy="240" r="3.8" fill="#10B981"/>
+    <text x="822" y="244" fill="#B1B7C7" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="12" font-weight="600">wowsystems.vercel.app</text>
+    <text x="1136" y="244" text-anchor="end" fill="#10B981" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="10" font-weight="700" letter-spacing="1">PRODUÇÃO</text>
+  </g>
+</svg>
