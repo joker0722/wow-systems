@@ -1,32 +1,37 @@
-import { dispatch } from "@/lib/whatsapp";
+import { config, demo } from "@/services/automation";
+import { enqueue, drain } from "@/lib/whatsapp";
 import { after } from "next/server";
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { requireAuth } from "@/lib/auth";
 import { consumeDistributedRateLimit } from "@/lib/rate-limit";
-import {
-  normalizePhoneDigits,
-  sanitizeOptionalUrl,
-  validateSameOrigin,
-} from "@/lib/security";
+import { normalizePhoneDigits, sanitizeOptionalUrl, validateSameOrigin } from "@/lib/security";
 import {
   getExistingLeadDedupeSets,
   normalizeDedupeCompanyKey,
   normalizeDedupePhone,
 } from "@/services/prospecting";
+import { attachOriginToNotes } from "@/lib/lead-quality";
 
 const candidateSchema = z.object({
   companyName: z.string().trim().min(2).max(140),
   niche: z.string().trim().min(2).max(80),
   phone: z.string().trim().max(25),
   city: z.string().trim().min(2).max(80),
-  state: z.string().trim().length(2).transform((s) => s.toUpperCase()),
+  state: z
+    .string()
+    .trim()
+    .length(2)
+    .transform((s) => s.toUpperCase()),
   address: z.string().trim().max(240).optional().nullable(),
   googleMapsUrl: z.string().trim().max(500).optional().nullable(),
   websiteUrl: z.string().trim().max(500).optional().nullable(),
   difficulties: z.array(z.string().trim().min(1).max(60)).max(6).default([]),
   notes: z.string().trim().max(600).optional().nullable(),
+  source: z
+    .enum(["osm", "google_places", "gemini_web", "gemini_fallback", "csv", "manual", "unknown"])
+    .optional(),
 });
 
 const importSchema = z.object({
@@ -49,7 +54,7 @@ export async function POST(request: NextRequest) {
   if (!bucket.allowed) {
     return NextResponse.json(
       { error: `Muitas importações em sequência. Aguarde ${bucket.retryAfterSeconds}s.` },
-      { status: 429 }
+      { status: 429 },
     );
   }
 
@@ -64,7 +69,7 @@ export async function POST(request: NextRequest) {
   if (!parsed.success) {
     return NextResponse.json(
       { error: parsed.error.issues[0]?.message || "Selecione ao menos 1 lead válido." },
-      { status: 400 }
+      { status: 400 },
     );
   }
 
@@ -106,9 +111,12 @@ export async function POST(request: NextRequest) {
           ? item.difficulties
           : websiteUrl
             ? ["Site Antigo / Lento"]
-            : ["Não possui site"]
+            : ["Não possui site"],
       ),
-      notes: item.notes || "Descoberto via Prospecção Inteligente.",
+      notes: attachOriginToNotes(
+        item.notes || "Descoberto via Prospecção Inteligente.",
+        item.source
+      ),
       status: "DISPONIVEL",
     });
     if (dedupePhone) dedupe.phones.add(dedupePhone);
@@ -117,9 +125,18 @@ export async function POST(request: NextRequest) {
   }
 
   if (rowsToInsert.length > 0) {
-    const created = await prisma.lead.createManyAndReturn({ data: rowsToInsert, select: { id: true } });
-    if (brand === process.env.WA_BRAND && auth.user.role === "ADMIN")
-      after(() => dispatch(created.map(row => row.id)));
+    const created = await prisma.lead.createManyAndReturn({ data: rowsToInsert });
+    if (auth.user.role === "ADMIN") {
+      const automatic = (await config(brand)).demos;
+      if (brand === process.env.WA_BRAND) await enqueue(created.map((row) => row.id));
+      after(async () => {
+        if (automatic) {
+          const target = created.filter((l) => !l.hasWebsite);
+          for (let i = 0; i < target.length; i += 5) await Promise.all(target.slice(i, i + 5).map(demo));
+        }
+        if (brand === process.env.WA_BRAND) await drain();
+      });
+    }
   }
 
   return NextResponse.json({ imported, skippedDuplicates }, { status: 201 });

@@ -1,3 +1,4 @@
+import { PreviewEvents } from "@/components/PreviewEvents";
 import React from "react";
 import { notFound } from "next/navigation";
 import { prisma } from "@/lib/prisma";
@@ -59,10 +60,10 @@ export default async function PublicPreviewPage({
     });
 
   return (
-    <PublicPreviewShell
+    <><PreviewEvents slug={slug} /><PublicPreviewShell
       brand={normalizeBrandKey(preview.brand)}
       companyName={preview.companyName}
       blueprint={blueprint}
-    />
+    /></>
   );
 }

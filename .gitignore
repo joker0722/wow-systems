@@ -23,10 +23,11 @@ prisma/*.db-journal
 *.db
 *.db-journal
 
-# Comprovantes enviados localmente (mantém apenas .gitkeep)
+# Comprovantes e imagens enviadas localmente (mantém apenas .gitkeep)
 public/uploads/comprovantes/*
 !public/uploads/comprovantes/.gitkeep
 storage/comprovantes/*
+storage/preview-images/*
 
 # Logs, pacotes temporários e arquivos de SO
 discloud/

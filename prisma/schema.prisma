@@ -67,10 +67,10 @@ model DeviceCredential {
   credentialId String    @unique // Base64URL WebAuthn credential ID
   userId       String
   user         User      @relation(fields: [userId], references: [id], onDelete: Cascade)
-  publicKey    String    // Base64URL COSE public key
+  publicKey    String // Base64URL COSE public key
   counter      Int       @default(0)
   transports   String    @default("[]") // JSON array de transports WebAuthn
-  deviceName   String    // Ex: "iPhone (Safari)", "Android (Chrome)"
+  deviceName   String // Ex: "iPhone (Safari)", "Android (Chrome)"
   deviceType   String    @default("singleDevice")
   backedUp     Boolean   @default(false)
   lastUsedAt   DateTime?
@@ -82,7 +82,7 @@ model DeviceCredential {
 model WebAuthnChallenge {
   id        String   @id @default(cuid())
   challenge String
-  type      String   // "REGISTRATION" | "AUTHENTICATION"
+  type      String // "REGISTRATION" | "AUTHENTICATION"
   userId    String?
   ip        String?
   expiresAt DateTime
@@ -116,6 +116,7 @@ model Lead {
   createdAt      DateTime  @default(now())
   updatedAt      DateTime  @updatedAt
 
+  project    CustomerProject?
   sales      Sale[]
   previews   SitePreview[]
   activities LeadActivity[]
@@ -135,7 +136,7 @@ model LeadActivity {
   lead        Lead     @relation(fields: [leadId], references: [id], onDelete: Cascade)
   actorId     String?
   actor       User?    @relation(fields: [actorId], references: [id], onDelete: SetNull)
-  type        String   // CREATED | CLAIMED | CONTACTED | STATUS_CHANGED | FOLLOW_UP_SET | NOTE_SAVED | TRANSFERRED | RELEASED | SALE_CLOSED
+  type        String // CREATED | CLAIMED | CONTACTED | STATUS_CHANGED | FOLLOW_UP_SET | NOTE_SAVED | TRANSFERRED | RELEASED | SALE_CLOSED
   description String
   createdAt   DateTime @default(now())
 
@@ -146,7 +147,7 @@ model ScriptTemplate {
   id        String   @id @default(cuid())
   brand     String   @default("WOW") // "WOW" | "VENDRA"
   title     String
-  category  String   // SEM_SITE | SITE_ANTIGO | VALORES | FOLLOW_UP | GERAL
+  category  String // SEM_SITE | SITE_ANTIGO | VALORES | FOLLOW_UP | GERAL
   content   String
   priceInfo String?
   createdAt DateTime @default(now())
@@ -163,7 +164,7 @@ model Sale {
   sellerId            String
   seller              User      @relation("SellerSales", fields: [sellerId], references: [id], onDelete: Cascade)
   amount              Float
-  paymentMethod       String    // PIX | CARTAO | BOLETO | DINHEIRO
+  paymentMethod       String // PIX | CARTAO | BOLETO | DINHEIRO
   receiptUrl          String
   receiptOriginalName String?
   receiptMimeType     String?
@@ -182,24 +183,26 @@ model Sale {
 }
 
 model SitePreview {
-  id            String   @id @default(cuid())
-  brand         String   @default("WOW") // "WOW" | "VENDRA"
-  slug          String   @unique
+  id            String            @id @default(cuid())
+  brand         String            @default("WOW") // "WOW" | "VENDRA"
+  slug          String            @unique
   leadId        String?
-  lead          Lead?    @relation(fields: [leadId], references: [id], onDelete: SetNull)
-  templateType  String   // DELIVERY | AGENDAMENTO | CATALOGO_ORCAMENTO | INSTITUCIONAL | GEMINI_AI
+  lead          Lead?             @relation(fields: [leadId], references: [id], onDelete: SetNull)
+  views         Int               @default(0)
+  clicks        Int               @default(0)
+  templateType  String // DELIVERY | AGENDAMENTO | CATALOGO_ORCAMENTO | INSTITUCIONAL | GEMINI_AI
   companyName   String
-  accentColor   String   @default("#E11D48")
+  accentColor   String            @default("#E11D48")
   city          String?
   phone         String?
   tagline       String?
-  blueprintJson String?  // Blueprint interativo multi-telas (JSON estruturado)
-  generatedHtml String?  // Opcional: HTML legado/customizado
+  blueprintJson String? // Blueprint interativo multi-telas (JSON estruturado)
+  generatedHtml String? // Opcional: HTML legado/customizado
   referenceId   String?
   reference     PreviewReference? @relation(fields: [referenceId], references: [id], onDelete: SetNull)
   createdById   String?
-  createdBy     User?    @relation(fields: [createdById], references: [id], onDelete: SetNull)
-  createdAt     DateTime @default(now())
+  createdBy     User?             @relation(fields: [createdById], references: [id], onDelete: SetNull)
+  createdAt     DateTime          @default(now())
 
   @@index([brand, createdAt])
   @@index([leadId])
@@ -211,7 +214,7 @@ model PreviewReference {
   name        String
   niche       String
   description String?
-  sourceHtml  String        // Código-base ou estrutura de referência enviada pelo usuário
+  sourceHtml  String // Código-base ou estrutura de referência enviada pelo usuário
   createdAt   DateTime      @default(now())
   updatedAt   DateTime      @updatedAt
   previews    SitePreview[]
@@ -251,19 +254,80 @@ model Proposal {
 }
 
 model WhatsAppDispatch {
-  id String @id @default(cuid())
-  brand String
-  phone String
-  leadId String
-  consent String
-  state String @default("PENDING")
-  messageId String? @unique
-  createdAt DateTime @default(now())
+  id           String    @id @default(cuid())
+  brand        String
+  phone        String
+  leadId       String
+  lastInbound  DateTime?
+  followUpSent DateTime?
+  consent      String
+  state        String    @default("PENDING")
+  messageId    String?   @unique
+  createdAt    DateTime  @default(now())
+
   @@unique([brand, phone])
   @@index([brand, state])
 }
 
 model WhatsAppEvent {
-  id String @id
+  id        String   @id
   createdAt DateTime @default(now())
+}
+
+model CustomerProject {
+  id       String           @id @default(cuid())
+  leadId   String           @unique
+  lead     Lead             @relation(fields: [leadId], references: [id], onDelete: Cascade)
+  token    String           @unique
+  expires  DateTime
+  stage    String           @default("Briefing")
+  terms    String
+  accepted DateTime?
+  signer   String?
+  monthly  Int
+  due      DateTime
+  end      DateTime
+  tickets  SupportTicket[]
+  payments ProjectPayment[]
+}
+
+model SupportTicket {
+  id        String          @id @default(cuid())
+  projectId String
+  project   CustomerProject @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  body      String
+  closed    Boolean         @default(false)
+  createdAt DateTime        @default(now())
+}
+
+model ProjectPayment {
+  id        String          @id @default(cuid())
+  projectId String
+  project   CustomerProject @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  amount    Int
+  due       DateTime
+  createdAt DateTime        @default(now())
+
+  @@unique([projectId, due])
+}
+
+model ProspectRun {
+  id        String   @id @default(cuid())
+  brand     String
+  region    String
+  result    String
+  createdAt DateTime @default(now())
+
+  @@index([brand, createdAt])
+}
+
+model CloudMessage {
+  id        String   @id
+  brand     String
+  leadId    String
+  state     String
+  body      String
+  createdAt DateTime @default(now())
+
+  @@index([brand, leadId])
 }

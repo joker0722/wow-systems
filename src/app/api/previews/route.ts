@@ -12,9 +12,14 @@ import {
 } from "@/lib/security";
 import {
   buildPresetSketchBlueprint,
+  getReviewProgress,
   type SketchDemandType,
   type SketchThemeMode,
 } from "@/lib/sketch-blueprint";
+import {
+  sanitizeValidatedBlueprint,
+  sketchBlueprintSchema,
+} from "@/lib/preview-validation";
 
 const createPreviewSchema = z.object({
   leadId: z.string().optional().nullable(),
@@ -50,6 +55,8 @@ const createPreviewSchema = z.object({
     .enum(["POPULAR_VIBRANTE", "MODERNO_CLEAN", "SOFISTICADO_PREMIUM", "DIRETO_PROMOCIONAL"])
     .optional(),
   selectedFeatures: z.array(z.string().max(60)).max(12).optional(),
+  blueprint: sketchBlueprintSchema.optional(),
+  requireHumanReview: z.boolean().optional().default(false),
 });
 
 function mapToDemandType(tpl: string): SketchDemandType {
@@ -180,29 +187,60 @@ export async function POST(request: NextRequest) {
     resolvedNiche = data.niche || lead.niche;
   }
 
-  const demandType = mapToDemandType(data.templateType);
-  const themeMode: SketchThemeMode =
-    data.themeMode || (demandType === "DELIVERY" ? "warm" : demandType === "AGENDAMENTO" ? "clean" : "dark");
-  const secondaryColor =
-    data.secondaryColor || (themeMode === "warm" ? "#DC2626" : "#111114");
+  let blueprint;
+  let demandType: SketchDemandType;
 
-  const blueprint = buildPresetSketchBlueprint({
-    businessName: data.companyName,
-    niche: resolvedNiche,
-    city: resolvedCity || "Americana - SP",
-    phone: resolvedPhone || "19991234500",
-    demandType,
-    themeMode,
-    primaryColor: data.accentColor,
-    secondaryColor,
-    tagline: data.tagline || undefined,
-    featuredProducts: data.featuredProducts || undefined,
-    mainOffer: data.mainOffer || undefined,
-    tone: data.tone,
-    selectedFeatures: data.selectedFeatures,
-  });
+  if (data.blueprint) {
+    blueprint = sanitizeValidatedBlueprint(data.blueprint, user.name);
+    demandType = blueprint.demandType;
+    resolvedCity = blueprint.city;
+    resolvedPhone = blueprint.phone || resolvedPhone;
 
-  const slug = createSafeSlug(data.companyName);
+    if (data.requireHumanReview) {
+      const review = getReviewProgress(blueprint.meta?.reviewChecklist);
+      if (!review.allReviewed) {
+        return NextResponse.json(
+          {
+            error: `Revisão humana obrigatória antes de publicar (${review.completedCount}/${review.totalCount}). Pendências: ${review.missingLabels.join(", ")}.`,
+          },
+          { status: 400 }
+        );
+      }
+    }
+  } else {
+    demandType = mapToDemandType(data.templateType);
+    const themeMode: SketchThemeMode =
+      data.themeMode ||
+      (demandType === "DELIVERY" ? "warm" : demandType === "AGENDAMENTO" ? "clean" : "dark");
+    const secondaryColor =
+      data.secondaryColor || (themeMode === "warm" ? "#DC2626" : "#111114");
+
+    blueprint = buildPresetSketchBlueprint({
+      businessName: data.companyName,
+      niche: resolvedNiche,
+      city: resolvedCity || "Americana - SP",
+      phone: resolvedPhone || "19991234500",
+      demandType,
+      themeMode,
+      primaryColor: data.accentColor,
+      secondaryColor,
+      tagline: data.tagline || undefined,
+      featuredProducts: data.featuredProducts || undefined,
+      mainOffer: data.mainOffer || undefined,
+      tone: data.tone,
+      selectedFeatures: data.selectedFeatures,
+    });
+  }
+
+  const serializedBlueprint = JSON.stringify(blueprint);
+  if (serializedBlueprint.length > 900_000) {
+    return NextResponse.json(
+      { error: "Conteúdo do esboço muito grande (reduza a quantidade ou tamanho das imagens)." },
+      { status: 413 }
+    );
+  }
+
+  const slug = createSafeSlug(blueprint.businessName || data.companyName);
 
   const preview = await prisma.sitePreview.create({
     data: {
@@ -210,12 +248,12 @@ export async function POST(request: NextRequest) {
       slug,
       leadId: data.leadId || null,
       templateType: demandType,
-      companyName: data.companyName,
-      accentColor: data.accentColor,
+      companyName: blueprint.businessName || data.companyName,
+      accentColor: blueprint.theme.primaryColor || data.accentColor,
       city: resolvedCity,
       phone: resolvedPhone,
-      tagline: data.tagline || null,
-      blueprintJson: JSON.stringify(blueprint),
+      tagline: blueprint.hero.subtitle || data.tagline || null,
+      blueprintJson: serializedBlueprint,
       createdById: user.id,
     },
     include: {

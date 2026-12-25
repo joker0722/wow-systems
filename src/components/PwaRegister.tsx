@@ -2,6 +2,7 @@
 
 import React, { useEffect, useState } from "react";
 import { MonitorDown, Share, Smartphone, X } from "lucide-react";
+import { APPS_ENABLED } from "@/lib/constants";
 
 interface BeforeInstallPromptEvent extends Event {
   prompt: () => Promise<void>;
@@ -26,6 +27,17 @@ function detectPlatform(): PlatformKind {
 export function PwaRegister() {
   useEffect(() => {
     if (typeof window === "undefined") return;
+
+    if (!APPS_ENABLED) {
+      // Modo somente Web: desregistra Service Workers antigos de PWA para evitar cache/instalação residual
+      if ("serviceWorker" in navigator) {
+        navigator.serviceWorker
+          .getRegistrations()
+          .then((regs) => Promise.all(regs.map((r) => r.unregister())))
+          .catch(() => {});
+      }
+      return;
+    }
 
     if ("serviceWorker" in navigator) {
       navigator.serviceWorker.register("/sw.js", { scope: "/" }).catch(() => {
@@ -64,6 +76,11 @@ export function InstallAppButton() {
   useEffect(() => {
     if (typeof window === "undefined") return;
 
+    if ("wowInstalled" in window || navigator.userAgent.includes("WOWSystems/")) {
+      setIsStandalone(true);
+      return;
+    }
+
     const standalone =
       window.matchMedia("(display-mode: standalone)").matches ||
       Boolean((navigator as Navigator & { standalone?: boolean }).standalone);
@@ -83,8 +100,8 @@ export function InstallAppButton() {
     return () => window.removeEventListener(INSTALL_EVENT_NAME, syncPrompt);
   }, []);
 
-  // Oculta automaticamente quando já está rodando como aplicativo instalado (celular ou desktop)
-  if (isStandalone) {
+  // Oculta quando os aplicativos estão desativados (modo somente Web) ou já instalados
+  if (!APPS_ENABLED || isStandalone) {
     return null;
   }
 

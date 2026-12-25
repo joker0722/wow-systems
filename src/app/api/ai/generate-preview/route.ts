@@ -14,6 +14,11 @@ import {
   normalizePhoneDigits,
   validateSameOrigin,
 } from "@/lib/security";
+import {
+  DEFAULT_REVIEW_CHECKLIST,
+  findOfferCatalogTemplate,
+  inferCatalogTemplateFromNiche,
+} from "@/lib/sketch-blueprint";
 
 export const maxDuration = 60;
 
@@ -41,6 +46,8 @@ const generatePreviewSchema = z.object({
   mainOffer: z.string().trim().max(240).optional(),
   selectedFeatures: z.array(z.string().max(60)).max(12).optional(),
   instructions: z.string().trim().max(1500).optional(),
+  catalogTemplateId: z.string().trim().max(80).optional(),
+  draftOnly: z.boolean().optional().default(false),
 });
 
 export async function POST(request: NextRequest) {
@@ -118,7 +125,7 @@ export async function POST(request: NextRequest) {
   }
 
   try {
-    const blueprint = await generateMultiScreenSketchWithGemini({
+    const rawBlueprint = await generateMultiScreenSketchWithGemini({
       businessName: data.companyName,
       niche: data.niche,
       city: data.city,
@@ -134,6 +141,38 @@ export async function POST(request: NextRequest) {
       instructions: data.instructions,
       referenceNotes,
     });
+
+    const matchedTpl =
+      findOfferCatalogTemplate(data.catalogTemplateId) ??
+      inferCatalogTemplateFromNiche(data.niche, data.demandType);
+
+    // Todo conteúdo gerado por IA nasce marcado como exemplo até revisão humana
+    const blueprint = {
+      ...rawBlueprint,
+      catalogItems: rawBlueprint.catalogItems.map((item) => ({
+        ...item,
+        isExample: true,
+      })),
+      meta: {
+        ...rawBlueprint.meta,
+        catalogTemplateId: matchedTpl.id,
+        nicheKey: matchedTpl.nicheKey,
+        layoutVariant: matchedTpl.layoutVariant,
+        businessHours: rawBlueprint.meta?.businessHours || matchedTpl.businessHours,
+        isExampleContent: true,
+        reviewChecklist: { ...DEFAULT_REVIEW_CHECKLIST },
+      },
+    };
+
+    if (data.draftOnly) {
+      return NextResponse.json(
+        {
+          draftOnly: true,
+          blueprint,
+        },
+        { status: 200 }
+      );
+    }
 
     const slug = createSafeSlug(data.companyName);
     const preview = await prisma.sitePreview.create({

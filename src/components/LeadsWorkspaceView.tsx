@@ -38,6 +38,9 @@ type LeadsWorkspaceViewProps = {
   leads: LeadItem[];
   kpis: WorkspaceKpis;
   loading: boolean;
+  error?: string | null;
+  onRetry?: () => void;
+  searchQuery?: string;
   difficultyTab: "all" | "no_site" | "old_site" | "no_whatsapp" | "whatsapp_only";
   onChangeDifficultyTab: (
     tab: "all" | "no_site" | "old_site" | "no_whatsapp" | "whatsapp_only"
@@ -63,6 +66,7 @@ type LeadsWorkspaceViewProps = {
   onChangeNiche: (niche: string) => void;
   selectedState: string;
   selectedCities: string[];
+  onClearAllFilters?: () => void;
   selectedLeadId: string | null;
   claimingId: string | null;
   onSelectLead: (lead: LeadItem) => void;
@@ -78,6 +82,9 @@ export function LeadsWorkspaceView({
   leads,
   kpis,
   loading,
+  error,
+  onRetry,
+  searchQuery = "",
   difficultyTab,
   onChangeDifficultyTab,
   mineFilter,
@@ -87,6 +94,7 @@ export function LeadsWorkspaceView({
   onChangeNiche,
   selectedState,
   selectedCities,
+  onClearAllFilters,
   selectedLeadId,
   claimingId,
   onSelectLead,
@@ -213,84 +221,178 @@ export function LeadsWorkspaceView({
         </div>
       </div>
 
-      {/* 3 Cards KPI Executivos */}
+      {/* 3 Cards KPI Executivos (com skeletons no carregamento e escopo explícito) */}
       <section
         aria-label="Indicadores principais"
         className="grid grid-cols-1 gap-3 sm:gap-4 md:grid-cols-3"
       >
-        <div className="wow-panel relative overflow-hidden rounded-2xl border border-subtle bg-surface p-4 sm:p-5">
-          <div className="flex items-center justify-between gap-3">
-            <span className="flex h-9 w-9 items-center justify-center rounded-xl border border-emerald-brand/25 bg-emerald-brand/12 text-emerald-brand">
-              <Users className="h-4 w-4" />
-            </span>
-            <span className="rounded-lg bg-emerald-brand/12 px-2 py-0.5 text-[11px] font-semibold text-emerald-brand">
-              Fila ativa
-            </span>
-          </div>
-          <div className="mt-3 text-xs font-medium text-ink-secondary sm:mt-4">Leads livres</div>
-          <div className="mt-1 font-display text-2xl font-bold tracking-tight text-ink tabular-nums sm:text-3xl lg:text-4xl">
-            {kpis.freeLeadsCount}
-          </div>
-          <p className="mt-1.5 text-xs text-ink-muted">
-            Prontos para assumir na região selecionada
-          </p>
-        </div>
-
-        <div className="wow-panel relative overflow-hidden rounded-2xl border border-subtle bg-surface p-4 sm:p-5">
-          <div className="flex items-center justify-between gap-3">
-            <span className="flex h-9 w-9 items-center justify-center rounded-xl border border-crimson/25 bg-crimson/12 text-crimson">
-              <Target className="h-4 w-4" />
-            </span>
-            <span className="font-mono text-xs font-semibold text-ink-secondary tabular-nums">
-              {kpis.contactedTodayCount}/{kpis.dailyGoal} hoje
-            </span>
-          </div>
-          <div className="mt-3 flex items-baseline justify-between gap-2 sm:mt-4">
-            <span className="text-xs font-medium text-ink-secondary">Em atendimento</span>
-            <span className="font-mono text-xs font-semibold text-crimson tabular-nums">
-              {goalPct}%
-            </span>
-          </div>
-          <div className="mt-1 font-display text-2xl font-bold tracking-tight text-ink tabular-nums sm:text-3xl lg:text-4xl">
-            {kpis.myActiveCount}
-          </div>
-          <div className="mt-3 h-1.5 w-full overflow-hidden rounded-full bg-elevated">
+        {loading && leads.length === 0 ? (
+          [1, 2, 3].map((n) => (
             <div
-              className="h-full rounded-full bg-crimson"
-              style={{ width: `${goalPct}%` }}
-            />
-          </div>
-          <p className="mt-1.5 text-xs text-ink-muted">
-            {remainingToday === 0
-              ? "Meta diária concluída"
-              : `Faltam ${remainingToday} contatos hoje`}
-          </p>
-        </div>
+              key={n}
+              className="wow-panel space-y-3 rounded-2xl border border-subtle bg-surface p-4 sm:p-5"
+            >
+              <div className="flex items-center justify-between">
+                <div className="h-9 w-9 animate-pulse rounded-xl bg-elevated" />
+                <div className="h-5 w-20 animate-pulse rounded-lg bg-elevated" />
+              </div>
+              <div className="h-3.5 w-28 animate-pulse rounded bg-elevated" />
+              <div className="h-8 w-24 animate-pulse rounded bg-elevated" />
+              <div className="h-3 w-44 animate-pulse rounded bg-elevated" />
+            </div>
+          ))
+        ) : (
+          <>
+            <div className="wow-panel relative overflow-hidden rounded-2xl border border-subtle bg-surface p-4 sm:p-5">
+              <div className="flex items-center justify-between gap-3">
+                <span className="flex h-9 w-9 items-center justify-center rounded-xl border border-emerald-brand/25 bg-emerald-brand/12 text-emerald-brand">
+                  <Users className="h-4 w-4" />
+                </span>
+                <span className="rounded-lg bg-emerald-brand/12 px-2 py-0.5 text-[11px] font-semibold text-emerald-brand">
+                  Total na marca
+                </span>
+              </div>
+              <div className="mt-3 text-xs font-medium text-ink-secondary sm:mt-4">Leads livres</div>
+              <div className="mt-1 font-display text-2xl font-bold tracking-tight text-ink tabular-nums sm:text-3xl lg:text-4xl">
+                {kpis.freeLeadsCount}
+              </div>
+              <p className="mt-1.5 text-xs text-ink-muted">
+                Disponíveis para assumir na base ativa ({displayedLeads.length} no filtro atual)
+              </p>
+            </div>
 
-        <div className="wow-panel relative overflow-hidden rounded-2xl border border-subtle bg-surface p-4 sm:p-5">
-          <div className="flex items-center justify-between gap-3">
-            <span className="flex h-9 w-9 items-center justify-center rounded-xl border border-amber-brand/25 bg-amber-brand/12 text-amber-brand">
-              <DollarSign className="h-4 w-4" />
-            </span>
-            <span className="rounded-lg bg-amber-brand/12 px-2 py-0.5 text-[11px] font-semibold text-amber-brand">
-              {kpis.monthRevenuePending > 0 ? "Com pendências" : "Conferido"}
-            </span>
-          </div>
-          <div className="mt-3 text-xs font-medium text-ink-secondary sm:mt-4">
-            {user.role === "ADMIN" ? "Faturamento do mês" : "Minhas vendas no mês"}
-          </div>
-          <div className="mt-1 break-words font-display text-2xl font-bold tracking-tight text-ink tabular-nums sm:text-3xl lg:text-4xl">
-            {formatBRL(kpis.monthRevenueApproved)}
-          </div>
-          <p className="mt-1.5 text-xs text-ink-muted">
-            {kpis.monthRevenuePending > 0
-              ? `${formatBRL(kpis.monthRevenuePending)} aguardando aprovação`
-              : user.role === "ADMIN"
-                ? "Total aprovado no mês corrente"
-                : "Total aprovado das suas vendas"}
-          </p>
-        </div>
+            <div className="wow-panel relative overflow-hidden rounded-2xl border border-subtle bg-surface p-4 sm:p-5">
+              <div className="flex items-center justify-between gap-3">
+                <span className="flex h-9 w-9 items-center justify-center rounded-xl border border-crimson/25 bg-crimson/12 text-crimson">
+                  <Target className="h-4 w-4" />
+                </span>
+                <span className="font-mono text-xs font-semibold text-ink-secondary tabular-nums">
+                  {kpis.contactedTodayCount}/{kpis.dailyGoal} hoje
+                </span>
+              </div>
+              <div className="mt-3 flex items-baseline justify-between gap-2 sm:mt-4">
+                <span className="text-xs font-medium text-ink-secondary">Seus leads ativos</span>
+                <span className="font-mono text-xs font-semibold text-crimson tabular-nums">
+                  {goalPct}%
+                </span>
+              </div>
+              <div className="mt-1 font-display text-2xl font-bold tracking-tight text-ink tabular-nums sm:text-3xl lg:text-4xl">
+                {kpis.myActiveCount}
+              </div>
+              <div className="mt-3 h-1.5 w-full overflow-hidden rounded-full bg-elevated">
+                <div
+                  className="h-full rounded-full bg-crimson"
+                  style={{ width: `${goalPct}%` }}
+                />
+              </div>
+              <p className="mt-1.5 text-xs text-ink-muted">
+                {remainingToday === 0
+                  ? "Meta diária concluída"
+                  : `Faltam ${remainingToday} contatos hoje`}
+              </p>
+            </div>
+
+            <div className="wow-panel relative overflow-hidden rounded-2xl border border-subtle bg-surface p-4 sm:p-5">
+              <div className="flex items-center justify-between gap-3">
+                <span className="flex h-9 w-9 items-center justify-center rounded-xl border border-amber-brand/25 bg-amber-brand/12 text-amber-brand">
+                  <DollarSign className="h-4 w-4" />
+                </span>
+                <span className="rounded-lg bg-amber-brand/12 px-2 py-0.5 text-[11px] font-semibold text-amber-brand">
+                  {kpis.monthRevenuePending > 0 ? "Com pendências" : "Conferido"}
+                </span>
+              </div>
+              <div className="mt-3 text-xs font-medium text-ink-secondary sm:mt-4">
+                {user.role === "ADMIN" ? "Faturamento do mês" : "Minhas vendas no mês"}
+              </div>
+              <div className="mt-1 break-words font-display text-2xl font-bold tracking-tight text-ink tabular-nums sm:text-3xl lg:text-4xl">
+                {formatBRL(kpis.monthRevenueApproved)}
+              </div>
+              <p className="mt-1.5 text-xs text-ink-muted">
+                {kpis.monthRevenuePending > 0
+                  ? `${formatBRL(kpis.monthRevenuePending)} aguardando aprovação`
+                  : user.role === "ADMIN"
+                    ? "Total aprovado no mês corrente"
+                    : "Total aprovado das suas vendas"}
+              </p>
+            </div>
+          </>
+        )}
       </section>
+
+      {/* Erro de carregamento com botão Tentar novamente */}
+      {error && (
+        <div
+          role="alert"
+          className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-danger-brand/45 bg-danger-brand/10 px-4 py-3 text-xs text-danger-brand"
+        >
+          <div className="flex items-center gap-2">
+            <AlertTriangle className="h-4 w-4 shrink-0" />
+            <span>{error}</span>
+          </div>
+          {onRetry && (
+            <button
+              type="button"
+              onClick={onRetry}
+              className="h-8 rounded-lg border border-danger-brand/40 bg-canvas px-3 text-xs font-semibold text-ink hover:border-danger-brand"
+            >
+              Tentar novamente
+            </button>
+          )}
+        </div>
+      )}
+
+      {/* Resumo de filtros ativos com limpeza rápida */}
+      {(() => {
+        const activeFilterChips: string[] = [];
+        if (selectedState !== "TODOS") activeFilterChips.push(`UF: ${selectedState}`);
+        if (selectedCities.length > 0) {
+          activeFilterChips.push(
+            selectedCities.length <= 2
+              ? `Cidades: ${selectedCities.join(", ")}`
+              : `${selectedCities.length} cidades`
+          );
+        }
+        if (selectedNiche !== "TODOS") activeFilterChips.push(`Nicho: ${selectedNiche}`);
+        if (mode !== "mine" && difficultyTab !== "all") {
+          const diffLabels: Record<typeof difficultyTab, string> = {
+            whatsapp_only: "Só WhatsApp (celular)",
+            no_site: "Sem Site",
+            old_site: "Site Antigo",
+            no_whatsapp: "Fixo / Sem WhatsApp",
+          };
+          activeFilterChips.push(`Filtro: ${diffLabels[difficultyTab]}`);
+        }
+        if (mode === "mine" && mineFilter !== "all") {
+          activeFilterChips.push(`Etapa: ${mineFilter}`);
+        }
+        if (searchQuery.trim()) activeFilterChips.push(`Busca: "${searchQuery.trim()}"`);
+
+        if (activeFilterChips.length === 0) return null;
+        return (
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-subtle bg-surface px-3.5 py-2 text-xs">
+            <div className="flex flex-wrap items-center gap-1.5">
+              <span className="text-[11px] font-semibold text-ink-muted">Filtros ativos:</span>
+              {activeFilterChips.map((chip) => (
+                <span
+                  key={chip}
+                  className="rounded-md border border-crimson/30 bg-crimson/10 px-2 py-0.5 text-[11px] font-medium text-ink"
+                >
+                  {chip}
+                </span>
+              ))}
+            </div>
+            {onClearAllFilters && (
+              <button
+                type="button"
+                onClick={onClearAllFilters}
+                className="text-xs font-semibold text-crimson hover:underline"
+              >
+                Limpar filtros
+              </button>
+            )}
+          </div>
+        );
+      })()}
 
       {/* Banner de progresso exclusivo da aba Meus Atendimentos */}
       {mode === "mine" && (
@@ -477,9 +579,15 @@ export function LeadsWorkspaceView({
         </div>
 
         {loading ? (
-          <div className="divide-y divide-subtle">
-            {[1, 2, 3, 4].map((n) => (
-              <div key={n} className="h-16 animate-pulse bg-surface/60 px-5 py-4" />
+          <div className="divide-y divide-subtle" aria-label="Carregando empresas">
+            {[1, 2, 3, 4, 5].map((n) => (
+              <div key={n} className="flex items-center justify-between gap-4 px-5 py-4">
+                <div className="space-y-2">
+                  <div className="h-4 w-48 animate-pulse rounded bg-elevated" />
+                  <div className="h-3 w-32 animate-pulse rounded bg-elevated" />
+                </div>
+                <div className="h-8 w-24 animate-pulse rounded-lg bg-elevated" />
+              </div>
             ))}
           </div>
         ) : displayedLeads.length === 0 ? (

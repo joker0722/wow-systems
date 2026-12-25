@@ -162,7 +162,12 @@ export async function POST(request: NextRequest) {
       }
 
       merged.push({
-        item: { ...item, difficulties: cleanDiffs },
+        item: {
+          ...item,
+          difficulties: cleanDiffs,
+          source: item.source ?? (source === "osm" ? "osm" : "gemini_web"),
+          grounded: item.grounded ?? (source === "osm"),
+        },
         source,
         phoneRank,
       });

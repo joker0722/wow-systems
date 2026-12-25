@@ -32,6 +32,15 @@ export type AiConfigStatus = {
   placesMaskedKey?: string | null;
 };
 
+export type LeadOriginSource =
+  | "osm"
+  | "google_places"
+  | "gemini_web"
+  | "gemini_fallback"
+  | "csv"
+  | "manual"
+  | "unknown";
+
 export type DiscoveredLeadCandidate = {
   companyName: string;
   niche: string;
@@ -44,6 +53,8 @@ export type DiscoveredLeadCandidate = {
   hasWebsite: boolean;
   difficulties: string[];
   notes: string | null;
+  source?: LeadOriginSource;
+  grounded?: boolean;
 };
 
 export type PreviewReferenceItem = {
@@ -314,6 +325,7 @@ export type AdminLoginAttemptItem = {
 };
 
 export type NavSection =
+  | "operations"
   | "regional"
   | "mine"
   | "free"

@@ -1,3 +1,5 @@
+import {daily} from "@/services/automation";
+export const maxDuration = 60;
 import { NextRequest, NextResponse } from "next/server";
 import { requireAdmin } from "@/lib/auth";
 import { timingSafeStringEqual, validateSameOrigin } from "@/lib/security";
@@ -22,6 +24,7 @@ export async function GET(request: NextRequest) {
     force: true,
     brand: brandFilter,
   });
+  if (authorizedByCron) await daily();
   return NextResponse.json({ ok: true, releasedCount });
 }
 

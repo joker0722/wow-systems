@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import {
   Check,
   Copy,
@@ -29,6 +29,27 @@ export function ScriptsView({ user, scripts, onRefresh, onNotify }: ScriptsViewP
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [editing, setEditing] = useState<ScriptItem | null>(null);
   const [creating, setCreating] = useState(false);
+  const [deleteTarget, setDeleteTarget] = useState<ScriptItem | null>(null);
+  const [deleting, setDeleting] = useState(false);
+
+  useEffect(() => {
+    if (!deleteTarget) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape" && !deleting) setDeleteTarget(null);
+    };
+    const onBack = (e: Event) => {
+      if (!deleting) {
+        e.preventDefault();
+        setDeleteTarget(null);
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    window.addEventListener("wow:back", onBack);
+    return () => {
+      window.removeEventListener("keydown", onKeyDown);
+      window.removeEventListener("wow:back", onBack);
+    };
+  }, [deleteTarget, deleting]);
 
   const [title, setTitle] = useState("");
   const [category, setCategory] = useState<ScriptItem["category"]>("SEM_SITE");
@@ -94,6 +115,7 @@ export function ScriptsView({ user, scripts, onRefresh, onNotify }: ScriptsViewP
   };
 
   const handleDelete = async (id: string) => {
+    setDeleting(true);
     try {
       const res = await fetch(`/api/scripts/${id}`, { method: "DELETE" });
       if (!res.ok) {
@@ -102,9 +124,12 @@ export function ScriptsView({ user, scripts, onRefresh, onNotify }: ScriptsViewP
         return;
       }
       onNotify("Script removido.");
+      setDeleteTarget(null);
       await onRefresh();
     } catch {
       onNotify("Erro de conexão ao remover script.", "error");
+    } finally {
+      setDeleting(false);
     }
   };
 
@@ -295,7 +320,7 @@ export function ScriptsView({ user, scripts, onRefresh, onNotify }: ScriptsViewP
                     </button>
                     <button
                       type="button"
-                      onClick={() => void handleDelete(script.id)}
+                      onClick={() => setDeleteTarget(script)}
                       aria-label={`Excluir ${script.title}`}
                       className="rounded-lg p-1.5 text-ink-secondary transition-colors hover:bg-danger-brand/15 hover:text-danger-brand"
                     >
@@ -336,6 +361,60 @@ export function ScriptsView({ user, scripts, onRefresh, onNotify }: ScriptsViewP
           </article>
         ))}
       </div>
+
+      {deleteTarget && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-xs"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="delete-script-title"
+          onClick={() => !deleting && setDeleteTarget(null)}
+        >
+          <div
+            className="wow-panel w-full max-w-md space-y-4 rounded-2xl border border-danger-brand/40 bg-surface p-5"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <h2 id="delete-script-title" className="text-base font-bold text-ink">
+                  Excluir script de vendas?
+                </h2>
+                <p className="mt-1 text-xs leading-relaxed text-ink-secondary">
+                  O script <strong className="text-ink">{deleteTarget.title}</strong> será removido permanentemente da biblioteca da equipe.
+                </p>
+              </div>
+              <button
+                type="button"
+                disabled={deleting}
+                onClick={() => setDeleteTarget(null)}
+                aria-label="Fechar"
+                className="flex h-8 w-8 items-center justify-center rounded-lg text-ink-secondary hover:bg-hover"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+            <div className="flex items-center justify-end gap-2">
+              <button
+                type="button"
+                disabled={deleting}
+                onClick={() => setDeleteTarget(null)}
+                className="h-9 rounded-lg border border-subtle bg-canvas px-4 text-xs font-medium text-ink-secondary"
+              >
+                Cancelar
+              </button>
+              <button
+                type="button"
+                disabled={deleting}
+                onClick={() => void handleDelete(deleteTarget.id)}
+                className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-danger-brand px-4 text-xs font-semibold text-white disabled:opacity-50"
+              >
+                <Trash2 className="h-3.5 w-3.5" />
+                {deleting ? "Excluindo…" : "Confirmar exclusão"}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

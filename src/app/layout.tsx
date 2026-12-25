@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import { PwaRegister } from "@/components/PwaRegister";
 import { AppSplashScreen } from "@/components/AppSplashScreen";
+import { APPS_ENABLED } from "@/lib/constants";
 import "./globals.css";
 
 export const viewport: Viewport = {
@@ -17,13 +18,17 @@ export const metadata: Metadata = {
   title: "WOW Systems | Prospecção & Vendas",
   applicationName: "WOW Systems",
   description:
-    "CRM de prospecção ativa, gestão de vendedores, faturamento com comprovantes e gerador de esboços para agências web.",
-  manifest: "/manifest.webmanifest",
-  appleWebApp: {
-    capable: true,
-    title: "WOW Systems",
-    statusBarStyle: "default",
-  },
+    "CRM de prospecção ativa, gestão de vendas, faturamento com comprovantes e gerador de esboços para agências web.",
+  ...(APPS_ENABLED
+    ? {
+        manifest: "/manifest.webmanifest",
+        appleWebApp: {
+          capable: true,
+          title: "WOW Systems",
+          statusBarStyle: "black-translucent",
+        },
+      }
+    : {}),
   formatDetection: {
     telephone: false,
   },
@@ -52,7 +57,7 @@ export default function RootLayout({
         />
       </head>
       <body className="bg-canvas text-ink antialiased selection:bg-crimson/25 selection:text-ink">
-        <AppSplashScreen />
+        {APPS_ENABLED && <AppSplashScreen />}
         <PwaRegister />
         {children}
       </body>

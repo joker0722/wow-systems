@@ -24,6 +24,7 @@ import {
   normalizeText,
 } from "@/lib/constants";
 import { copyToClipboardSafe, toSafeHref } from "@/lib/client-utils";
+import { assessLeadQuality } from "@/lib/lead-quality";
 import type {
   AiConfigStatus,
   CurrentUser,
@@ -123,6 +124,9 @@ export function AiCenterView({
   const cancelSearchRef = useRef(false);
   const [candidates, setCandidates] = useState<DiscoveredLeadCandidate[]>([]);
   const [selectedIndices, setSelectedIndices] = useState<number[]>([]);
+  const [candidateFilter, setCandidateFilter] = useState<
+    "all" | "verified" | "ready" | "needs_review"
+  >("all");
   const [importing, setImporting] = useState(false);
 
   useEffect(() => {
@@ -389,9 +393,14 @@ export function AiCenterView({
           return rank(b.phone) - rank(a.phone);
         });
 
-        // Atualiza lista ao vivo conforme cada lote chega
+        // Atualiza lista ao vivo conforme cada lote chega — pré-seleciona apenas leads que não exigem revisão crítica
         setCandidates([...collected]);
-        setSelectedIndices(collected.map((_, idx) => idx));
+        setSelectedIndices(
+          collected
+            .map((item, idx) => ({ idx, quality: assessLeadQuality(item) }))
+            .filter((entry) => entry.quality.tier !== "INCOMPLETO")
+            .map((entry) => entry.idx)
+        );
 
         if (addedInBatch === 0) {
           emptyRounds++;
@@ -687,6 +696,25 @@ export function AiCenterView({
                 </button>
               )}
             </div>
+            <div className="w-full border-t border-subtle pt-2 text-[11px] text-ink-muted">
+              {prospectSource === "osm" ? (
+                <span>
+                  <strong className="text-emerald-brand">Mapa Real (OpenStreetMap):</strong> dados públicos reais de estabelecimentos. Alguns cadastros podem não ter telefone — revise os selos antes de importar.
+                </span>
+              ) : prospectSource === "places" ? (
+                <span>
+                  <strong className="text-emerald-brand">Google Places API:</strong> dados verificados diretamente do Google Maps (avaliações, site e telefone oficial).
+                </span>
+              ) : prospectSource === "gemini" ? (
+                <span>
+                  <strong className="text-amber-brand">Gemini IA:</strong> pesquisa assistida por IA. Se a busca web não estiver ativa, os resultados serão marcados como <strong>IA sem busca web</strong> e exigem conferência no Maps antes de abordar.
+                </span>
+              ) : (
+                <span>
+                  <strong className="text-ink">IA + Mapa Real:</strong> combina OpenStreetMap (verificado) com Gemini IA. Cada empresa recebe um selo individual de <strong>origem</strong> e <strong>qualidade</strong> para revisão antes da importação.
+                </span>
+              )}
+            </div>
           </div>
 
           <form
@@ -969,120 +997,231 @@ export function AiCenterView({
             </div>
           )}
 
-          {/* Resultados encontrados pela IA */}
-          {candidates.length > 0 && (
-            <section className="overflow-hidden rounded-2xl border border-subtle bg-surface">
-              <div className="flex flex-wrap items-center justify-between gap-3 border-b border-subtle px-4 py-3.5 sm:px-5">
-                <div>
-                  <h2 className="text-sm font-semibold text-ink">
-                    Empresas encontradas ({candidates.length})
-                  </h2>
-                  <p className="text-xs text-ink-muted">
-                    {candidates.filter((c) => classifyBrazilianPhone(c.phone).type === "MOBILE").length}{" "}
-                    WhatsApp ·{" "}
-                    {candidates.filter((c) => classifyBrazilianPhone(c.phone).type === "LANDLINE").length}{" "}
-                    Fixo — contatos de WhatsApp priorizados no topo.
-                  </p>
-                </div>
-                <button
-                  type="button"
-                  disabled={importing || selectedIndices.length === 0}
-                  onClick={() => void handleImportSelected()}
-                  className="inline-flex h-10 items-center gap-1.5 rounded-lg bg-emerald-brand px-4 text-xs font-semibold text-ink transition-opacity hover:opacity-90 disabled:opacity-45"
-                >
-                  <Download className="h-4 w-4" />
-                  {importing
-                    ? "Importando…"
-                    : `Importar ${selectedIndices.length} lead${selectedIndices.length === 1 ? "" : "s"}`}
-                </button>
-              </div>
+          {/* Resultados encontrados pela IA / Mapas com revisão de origem e qualidade */}
+          {candidates.length > 0 && (() => {
+            const assessed = candidates.map((cand, idx) => ({
+              cand,
+              idx,
+              quality: assessLeadQuality(cand),
+            }));
+            const readyCount = assessed.filter((a) => a.quality.tier === "PRONTO").length;
+            const verifiedCount = assessed.filter(
+              (a) => a.quality.origin === "osm" || a.quality.origin === "google_places"
+            ).length;
+            const reviewCount = assessed.filter((a) => a.quality.tier === "INCOMPLETO").length;
+            const unverifiedFallbackCount = assessed.filter(
+              (a) => a.quality.origin === "gemini_fallback"
+            ).length;
 
-              <div className="divide-y divide-subtle">
-                {candidates.map((cand, idx) => {
-                  const checked = selectedIndices.includes(idx);
-                  return (
-                    <div
-                      key={`${cand.companyName}-${idx}`}
-                      onClick={() => toggleCandidate(idx)}
-                      className={`flex cursor-pointer items-start gap-3 p-4 transition-colors ${
-                        checked ? "bg-crimson/5" : "hover:bg-hover"
-                      }`}
-                    >
-                      <input
-                        type="checkbox"
-                        checked={checked}
-                        onChange={() => toggleCandidate(idx)}
-                        onClick={(e) => e.stopPropagation()}
-                        aria-label={`Selecionar ${cand.companyName}`}
-                        className="mt-1 h-4 w-4 rounded border-subtle accent-crimson"
-                      />
-                      <div className="min-w-0 flex-1 space-y-1.5">
-                        <div className="flex flex-wrap items-center justify-between gap-2">
-                          <span className="text-sm font-semibold text-ink">
-                            {cand.companyName}
-                          </span>
-                          <div className="flex items-center gap-1.5">
-                            <span className="font-mono text-xs text-ink-secondary tabular-nums">
-                              {cand.phone ? formatPhoneBR(cand.phone) : "Sem telefone"}
-                            </span>
-                            {(() => {
-                              const pInfo = classifyBrazilianPhone(cand.phone);
-                              return (
+            const filteredAssessed = assessed.filter((a) => {
+              if (candidateFilter === "verified") {
+                return a.quality.origin === "osm" || a.quality.origin === "google_places";
+              }
+              if (candidateFilter === "ready") {
+                return a.quality.tier === "PRONTO";
+              }
+              if (candidateFilter === "needs_review") {
+                return a.quality.needsReview;
+              }
+              return true;
+            });
+
+            return (
+              <section className="overflow-hidden rounded-2xl border border-subtle bg-surface">
+                <div className="space-y-3 border-b border-subtle px-4 py-3.5 sm:px-5">
+                  <div className="flex flex-wrap items-center justify-between gap-3">
+                    <div>
+                      <h2 className="text-sm font-semibold text-ink">
+                        Empresas encontradas ({candidates.length}) — revise origem e qualidade
+                      </h2>
+                      <p className="mt-0.5 text-xs text-ink-muted">
+                        <strong className="text-emerald-brand">{verifiedCount}</strong> de mapa verificado ·{" "}
+                        <strong className="text-emerald-brand">{readyCount}</strong> prontos p/ WhatsApp ·{" "}
+                        <strong className="text-amber-brand">{reviewCount}</strong> exigem revisão (desmarcados por padrão).
+                      </p>
+                    </div>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setSelectedIndices(
+                            assessed
+                              .filter((a) => a.quality.tier === "PRONTO")
+                              .map((a) => a.idx)
+                          )
+                        }
+                        className="inline-flex h-9 items-center rounded-lg border border-subtle bg-canvas px-3 text-xs font-medium text-ink hover:border-emerald-brand/50"
+                      >
+                        Selecionar só prontos ({readyCount})
+                      </button>
+                      <button
+                        type="button"
+                        disabled={importing || selectedIndices.length === 0}
+                        onClick={() => void handleImportSelected()}
+                        className="inline-flex h-10 items-center gap-1.5 rounded-lg bg-emerald-brand px-4 text-xs font-semibold text-on-status transition-opacity hover:opacity-90 disabled:opacity-45"
+                      >
+                        <Download className="h-4 w-4" />
+                        {importing
+                          ? "Importando…"
+                          : `Importar ${selectedIndices.length} lead${selectedIndices.length === 1 ? "" : "s"}`}
+                      </button>
+                    </div>
+                  </div>
+
+                  {unverifiedFallbackCount > 0 && (
+                    <div className="flex items-start gap-2 rounded-xl border border-danger-brand/35 bg-danger-brand/10 px-3 py-2 text-xs text-danger-brand">
+                      <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
+                      <span>
+                        {unverifiedFallbackCount} sugestão(ões) vieram da IA <strong>sem busca web ativa</strong> e foram deixadas desmarcadas. Confira no Google Maps antes de importar.
+                      </span>
+                    </div>
+                  )}
+
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    {(
+                      [
+                        { id: "all", label: `Todos (${candidates.length})` },
+                        { id: "verified", label: `Mapa / Places (${verifiedCount})` },
+                        { id: "ready", label: `Prontos (${readyCount})` },
+                        { id: "needs_review", label: `Conferir / Revisar (${candidates.length - readyCount})` },
+                      ] as const
+                    ).map((f) => (
+                      <button
+                        key={f.id}
+                        type="button"
+                        onClick={() => setCandidateFilter(f.id)}
+                        className={`h-8 rounded-lg border px-2.5 text-xs font-medium transition-colors ${
+                          candidateFilter === f.id
+                            ? "border-crimson bg-crimson/15 text-ink"
+                            : "border-subtle bg-canvas text-ink-secondary hover:text-ink"
+                        }`}
+                      >
+                        {f.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                <div className="divide-y divide-subtle">
+                  {filteredAssessed.length === 0 ? (
+                    <div className="p-6 text-center text-xs text-ink-muted">
+                      Nenhum candidato neste filtro de qualidade.
+                    </div>
+                  ) : (
+                    filteredAssessed.map(({ cand, idx, quality }) => {
+                      const checked = selectedIndices.includes(idx);
+                      const pInfo = classifyBrazilianPhone(cand.phone);
+                      return (
+                        <div
+                          key={`${cand.companyName}-${idx}`}
+                          onClick={() => toggleCandidate(idx)}
+                          className={`flex cursor-pointer items-start gap-3 p-4 transition-colors ${
+                            checked ? "bg-crimson/5" : "hover:bg-hover"
+                          }`}
+                        >
+                          <input
+                            type="checkbox"
+                            checked={checked}
+                            onChange={() => toggleCandidate(idx)}
+                            onClick={(e) => e.stopPropagation()}
+                            aria-label={`Selecionar ${cand.companyName}`}
+                            className="mt-1 h-4 w-4 rounded border-subtle accent-crimson"
+                          />
+                          <div className="min-w-0 flex-1 space-y-1.5">
+                            <div className="flex flex-wrap items-center justify-between gap-2">
+                              <div className="flex flex-wrap items-center gap-1.5">
+                                <span className="text-sm font-semibold text-ink">
+                                  {cand.companyName}
+                                </span>
                                 <span
                                   className={`rounded px-1.5 py-0.5 text-[10px] font-semibold ${
-                                    pInfo.type === "MOBILE"
+                                    quality.originTone === "emerald"
+                                      ? "bg-emerald-brand/15 text-emerald-brand"
+                                      : quality.originTone === "danger"
+                                        ? "bg-danger-brand/15 text-danger-brand"
+                                        : quality.originTone === "amber"
+                                          ? "bg-amber-brand/15 text-amber-brand"
+                                          : "bg-elevated text-ink-secondary"
+                                  }`}
+                                >
+                                  {quality.originLabel}
+                                </span>
+                                <span
+                                  className={`rounded px-1.5 py-0.5 text-[10px] font-semibold ${
+                                    quality.tier === "PRONTO"
+                                      ? "bg-emerald-brand/15 text-emerald-brand"
+                                      : quality.tier === "CONFERIR"
+                                        ? "bg-amber-brand/15 text-amber-brand"
+                                        : "bg-danger-brand/15 text-danger-brand"
+                                  }`}
+                                >
+                                  {quality.tierLabel}
+                                </span>
+                              </div>
+                              <div className="flex items-center gap-1.5">
+                                <span className="font-mono text-xs text-ink-secondary tabular-nums">
+                                  {cand.phone ? formatPhoneBR(cand.phone) : "Sem telefone"}
+                                </span>
+                                <span
+                                  className={`rounded px-1.5 py-0.5 text-[10px] font-semibold ${
+                                    pInfo.type === "MOBILE" && !quality.isPhoneSuspicious
                                       ? "bg-emerald-brand/15 text-emerald-brand"
                                       : pInfo.type === "LANDLINE"
                                         ? "bg-amber-brand/15 text-amber-brand"
-                                        : "bg-elevated text-ink-muted"
+                                        : "bg-danger-brand/15 text-danger-brand"
                                   }`}
                                 >
-                                  {pInfo.shortLabel}
+                                  {quality.isPhoneSuspicious ? "Suspeito" : pInfo.shortLabel}
                                 </span>
-                              );
-                            })()}
+                              </div>
+                            </div>
+                            <p className="text-xs text-ink-secondary">
+                              {cand.niche} ({cand.city}/{cand.state})
+                              {cand.address ? ` • ${cand.address}` : ""}
+                            </p>
+                            {quality.issues.length > 0 && (
+                              <p className="text-[11px] font-medium text-amber-brand">
+                                {quality.issues.join(" · ")}
+                              </p>
+                            )}
+                            {cand.notes && (
+                              <p className="text-xs text-ink-muted">{cand.notes}</p>
+                            )}
+                            <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
+                              {cand.difficulties.map((d) => (
+                                <span
+                                  key={d}
+                                  className="rounded-md bg-amber-brand/15 px-2 py-0.5 text-[11px] font-medium text-amber-brand"
+                                >
+                                  {d}
+                                </span>
+                              ))}
+                              {(() => {
+                                const safeMaps = toSafeHref(cand.googleMapsUrl);
+                                if (!safeMaps) return null;
+                                return (
+                                  <a
+                                    href={safeMaps}
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    onClick={(e) => e.stopPropagation()}
+                                    className="inline-flex items-center gap-1 text-[11px] font-medium text-ink-secondary hover:text-ink"
+                                  >
+                                    <ExternalLink className="h-3 w-3" />
+                                    Conferir no Maps
+                                  </a>
+                                );
+                              })()}
+                            </div>
                           </div>
                         </div>
-                        <p className="text-xs text-ink-secondary">
-                          {cand.niche} ({cand.city}/{cand.state})
-                          {cand.address ? ` • ${cand.address}` : ""}
-                        </p>
-                        {cand.notes && (
-                          <p className="text-xs text-ink-muted">{cand.notes}</p>
-                        )}
-                        <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
-                          {cand.difficulties.map((d) => (
-                            <span
-                              key={d}
-                              className="rounded-md bg-amber-brand/15 px-2 py-0.5 text-[11px] font-medium text-amber-brand"
-                            >
-                              {d}
-                            </span>
-                          ))}
-                          {(() => {
-                            const safeMaps = toSafeHref(cand.googleMapsUrl);
-                            if (!safeMaps) return null;
-                            return (
-                              <a
-                                href={safeMaps}
-                                target="_blank"
-                                rel="noopener noreferrer"
-                                onClick={(e) => e.stopPropagation()}
-                                className="inline-flex items-center gap-1 text-[11px] font-medium text-ink-secondary hover:text-ink"
-                              >
-                                <ExternalLink className="h-3 w-3" />
-                                Maps
-                              </a>
-                            );
-                          })()}
-                        </div>
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
-            </section>
-          )}
+                      );
+                    })
+                  )}
+                </div>
+              </section>
+            );
+          })()}
         </div>
       )}
 

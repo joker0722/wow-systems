@@ -335,6 +335,8 @@ export async function searchOsmRealLeads(params: {
           hasWebsite,
           difficulties,
           notes: extraNotes.slice(0, 600),
+          source: "osm",
+          grounded: true,
         },
       });
     }

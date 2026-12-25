@@ -108,7 +108,9 @@ export function AdminPanelView({
   const [customResetPin, setCustomResetPin] = useState("");
   const [resettingPin, setResettingPin] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState<AdminUserItem | null>(null);
+  const [deleteUserConfirmText, setDeleteUserConfirmText] = useState("");
   const [deletingUser, setDeletingUser] = useState(false);
+  const [confirmClearAiKeyOpen, setConfirmClearAiKeyOpen] = useState(false);
   const [devicesTargetId, setDevicesTargetId] = useState<string | null>(null);
   const [revokingDeviceId, setRevokingDeviceId] = useState<string | null>(null);
   const [revokingAllDevices, setRevokingAllDevices] = useState(false);
@@ -169,6 +171,7 @@ export function AdminPanelView({
   const [busyIp, setBusyIp] = useState<string | null>(null);
   const [expiring, setExpiring] = useState(false);
   const [confirmClearLeadsOpen, setConfirmClearLeadsOpen] = useState(false);
+  const [clearLeadsConfirmText, setClearLeadsConfirmText] = useState("");
   const [clearingLeads, setClearingLeads] = useState(false);
   const [editGoalsTarget, setEditGoalsTarget] = useState<AdminUserItem | null>(null);
   const [editName, setEditName] = useState("");
@@ -178,6 +181,51 @@ export function AdminPanelView({
   const [editCommissionPct, setEditCommissionPct] = useState("15");
   const [editMonthlyGoal, setEditMonthlyGoal] = useState("5000");
   const [savingGoals, setSavingGoals] = useState(false);
+
+  useEffect(() => {
+    const hasOpenModal = Boolean(
+      confirmClearLeadsOpen || deleteTarget || resetTarget || devicesTargetId || editGoalsTarget
+    );
+    if (!hasOpenModal) return;
+    const closeTopModal = () => {
+      if (confirmClearLeadsOpen && !clearingLeads) {
+        setConfirmClearLeadsOpen(false);
+        setClearLeadsConfirmText("");
+      } else if (deleteTarget && !deletingUser) {
+        setDeleteTarget(null);
+        setDeleteUserConfirmText("");
+      } else if (resetTarget && !resettingPin) {
+        setResetTarget(null);
+      } else if (devicesTargetId) {
+        setDevicesTargetId(null);
+      } else if (editGoalsTarget && !savingGoals) {
+        setEditGoalsTarget(null);
+      }
+    };
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") closeTopModal();
+    };
+    const onBack = (e: Event) => {
+      e.preventDefault();
+      closeTopModal();
+    };
+    window.addEventListener("keydown", onKeyDown);
+    window.addEventListener("wow:back", onBack);
+    return () => {
+      window.removeEventListener("keydown", onKeyDown);
+      window.removeEventListener("wow:back", onBack);
+    };
+  }, [
+    clearingLeads,
+    confirmClearLeadsOpen,
+    deleteTarget,
+    deletingUser,
+    devicesTargetId,
+    editGoalsTarget,
+    resetTarget,
+    resettingPin,
+    savingGoals,
+  ]);
 
   const openEditUserModal = (u: AdminUserItem) => {
     setEditGoalsTarget(u);
@@ -499,6 +547,7 @@ export function AdminPanelView({
         body: JSON.stringify({ clearKey: true }),
       });
       if (res.ok) {
+        setConfirmClearAiKeyOpen(false);
         onNotify("Chave Gemini removida do banco.");
         await onRefreshAll();
       }
@@ -1331,15 +1380,36 @@ export function AdminPanelView({
                 <span className="font-mono text-ink">{aiStatus.maskedKey}</span>
               </div>
               {aiStatus.source === "db" && (
-                <button
-                  type="button"
-                  disabled={savingAi}
-                  onClick={() => void handleClearAiKey()}
-                  className="inline-flex items-center gap-1 text-danger-brand hover:underline"
-                >
-                  <Trash2 className="h-3.5 w-3.5" />
-                  Remover
-                </button>
+                confirmClearAiKeyOpen ? (
+                  <div className="flex items-center gap-1.5">
+                    <button
+                      type="button"
+                      disabled={savingAi}
+                      onClick={() => void handleClearAiKey()}
+                      className="h-7 rounded-md bg-danger-brand px-2.5 text-[11px] font-semibold text-white disabled:opacity-50"
+                    >
+                      Confirmar remoção
+                    </button>
+                    <button
+                      type="button"
+                      disabled={savingAi}
+                      onClick={() => setConfirmClearAiKeyOpen(false)}
+                      className="h-7 rounded-md border border-subtle px-2 text-[11px] text-ink-secondary"
+                    >
+                      Cancelar
+                    </button>
+                  </div>
+                ) : (
+                  <button
+                    type="button"
+                    disabled={savingAi}
+                    onClick={() => setConfirmClearAiKeyOpen(true)}
+                    className="inline-flex items-center gap-1 text-danger-brand hover:underline"
+                  >
+                    <Trash2 className="h-3.5 w-3.5" />
+                    Remover
+                  </button>
+                )
               )}
             </div>
           )}
@@ -1773,19 +1843,42 @@ export function AdminPanelView({
               </div>
             )}
 
+            <div className="mt-4">
+              <label
+                htmlFor="confirm-delete-user-input"
+                className="mb-1.5 block text-xs font-medium text-ink-secondary"
+              >
+                Para confirmar, digite <code className="font-mono font-bold text-danger-brand">EXCLUIR</code>:
+              </label>
+              <input
+                id="confirm-delete-user-input"
+                type="text"
+                value={deleteUserConfirmText}
+                onChange={(e) => setDeleteUserConfirmText(e.target.value)}
+                placeholder="Digite EXCLUIR"
+                className="h-10 w-full rounded-lg border border-subtle bg-canvas px-3 font-mono text-base text-ink focus:border-danger-brand sm:text-xs"
+              />
+            </div>
+
             <div className="mt-5 flex items-center justify-end gap-2">
               <button
                 type="button"
-                onClick={() => setDeleteTarget(null)}
+                onClick={() => {
+                  setDeleteTarget(null);
+                  setDeleteUserConfirmText("");
+                }}
                 className="h-10 rounded-lg border border-subtle bg-canvas px-4 text-xs font-medium text-ink-secondary hover:text-ink"
               >
                 Cancelar
               </button>
               <button
                 type="button"
-                disabled={deletingUser}
-                onClick={() => void handleConfirmDeleteUser()}
-                className="inline-flex h-10 items-center gap-1.5 rounded-lg bg-danger-brand px-4 text-xs font-semibold text-ink transition-opacity hover:opacity-90 disabled:opacity-50"
+                disabled={deletingUser || deleteUserConfirmText.trim().toUpperCase() !== "EXCLUIR"}
+                onClick={() => {
+                  setDeleteUserConfirmText("");
+                  void handleConfirmDeleteUser();
+                }}
+                className="inline-flex h-10 items-center gap-1.5 rounded-lg bg-danger-brand px-4 text-xs font-semibold text-white transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-45"
               >
                 <Trash2 className="h-3.5 w-3.5" />
                 {deletingUser ? "Excluindo…" : "Confirmar exclusão"}
@@ -1932,52 +2025,88 @@ export function AdminPanelView({
         </div>
       )}
 
-      {confirmClearLeadsOpen && (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-xs"
-          onClick={() => !clearingLeads && setConfirmClearLeadsOpen(false)}
-        >
+      {confirmClearLeadsOpen && (() => {
+        const expectedPhrase = `LIMPAR ${activeBrandMeta.shortName.toUpperCase()}`;
+        const phraseMatches = clearLeadsConfirmText.trim().toUpperCase() === expectedPhrase;
+        return (
           <div
-            className="wow-panel w-full max-w-md space-y-4 rounded-2xl border border-danger-brand/40 bg-surface p-5"
-            onClick={(e) => e.stopPropagation()}
+            className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-xs"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="clear-leads-title"
+            onClick={() => {
+              if (!clearingLeads) {
+                setConfirmClearLeadsOpen(false);
+                setClearLeadsConfirmText("");
+              }
+            }}
           >
-            <div className="flex items-start gap-3">
-              <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-danger-brand/15 text-danger-brand">
-                <Trash2 className="h-5 w-5" />
-              </span>
+            <div
+              className="wow-panel w-full max-w-md space-y-4 rounded-2xl border border-danger-brand/40 bg-surface p-5"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <div className="flex items-start gap-3">
+                <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-danger-brand/15 text-danger-brand">
+                  <Trash2 className="h-5 w-5" />
+                </span>
+                <div>
+                  <h3 id="clear-leads-title" className="font-display text-base font-bold text-ink">
+                    Limpar todos os leads da {activeBrandMeta.name}?
+                  </h3>
+                  <p className="mt-1 text-xs leading-relaxed text-ink-secondary">
+                    Esta ação é <strong>irreversível</strong> e remove permanentemente{" "}
+                    <strong className="text-ink">todos os leads da {activeBrandMeta.name}</strong>{" "}
+                    (livres, em atendimento, contatados e histórico). Os leads da outra marca permanecem intactos.
+                  </p>
+                </div>
+              </div>
+
               <div>
-                <h3 className="font-display text-base font-bold text-ink">
-                  Limpar todos os leads da {activeBrandMeta.name}?
-                </h3>
-                <p className="mt-1 text-xs leading-relaxed text-ink-secondary">
-                  Esta ação remove permanentemente <strong className="text-ink">todos os leads da {activeBrandMeta.name}</strong>{" "}
-                  (livres, em atendimento, contatados e histórico). Os leads da outra marca permanecem intactos.
-                </p>
+                <label
+                  htmlFor="confirm-clear-leads-phrase"
+                  className="mb-1.5 block text-xs font-medium text-ink-secondary"
+                >
+                  Digite <code className="font-mono font-bold text-danger-brand">{expectedPhrase}</code> para liberar a exclusão:
+                </label>
+                <input
+                  id="confirm-clear-leads-phrase"
+                  type="text"
+                  value={clearLeadsConfirmText}
+                  onChange={(e) => setClearLeadsConfirmText(e.target.value)}
+                  placeholder={expectedPhrase}
+                  className="h-10 w-full rounded-lg border border-subtle bg-canvas px-3 font-mono text-base text-ink focus:border-danger-brand sm:text-xs"
+                />
+              </div>
+
+              <div className="flex items-center justify-end gap-2 pt-1">
+                <button
+                  type="button"
+                  disabled={clearingLeads}
+                  onClick={() => {
+                    setConfirmClearLeadsOpen(false);
+                    setClearLeadsConfirmText("");
+                  }}
+                  className="h-10 rounded-lg border border-subtle bg-canvas px-4 text-xs font-medium text-ink-secondary hover:text-ink disabled:opacity-50"
+                >
+                  Cancelar
+                </button>
+                <button
+                  type="button"
+                  disabled={clearingLeads || !phraseMatches}
+                  onClick={() => {
+                    setClearLeadsConfirmText("");
+                    void handleClearAllLeads();
+                  }}
+                  className="inline-flex h-10 items-center gap-1.5 rounded-lg bg-danger-brand px-4 text-xs font-semibold text-white hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-45"
+                >
+                  <Trash2 className="h-3.5 w-3.5" />
+                  {clearingLeads ? "Limpando…" : "Sim, limpar tudo"}
+                </button>
               </div>
             </div>
-
-            <div className="flex items-center justify-end gap-2 pt-1">
-              <button
-                type="button"
-                disabled={clearingLeads}
-                onClick={() => setConfirmClearLeadsOpen(false)}
-                className="h-10 rounded-lg border border-subtle bg-canvas px-4 text-xs font-medium text-ink-secondary hover:text-ink disabled:opacity-50"
-              >
-                Cancelar
-              </button>
-              <button
-                type="button"
-                disabled={clearingLeads}
-                onClick={() => void handleClearAllLeads()}
-                className="inline-flex h-10 items-center gap-1.5 rounded-lg bg-danger-brand px-4 text-xs font-semibold text-white hover:opacity-90 disabled:opacity-50"
-              >
-                <Trash2 className="h-3.5 w-3.5" />
-                {clearingLeads ? "Limpando…" : "Sim, limpar tudo"}
-              </button>
-            </div>
           </div>
-        </div>
-      )}
+        );
+      })()}
     </div>
   );
 }

@@ -380,14 +380,14 @@ async function invokeGeminiCandidates(
   return { text: null, lastError };
 }
 
-async function callGeminiApi(params: {
+async function callGeminiApiWithMeta(params: {
   systemInstruction: string;
   userPrompt: string;
   useGoogleSearch?: boolean;
   responseMimeType?: "application/json" | "text/plain";
   temperature?: number;
   maxOutputTokens?: number;
-}): Promise<string> {
+}): Promise<{ text: string; usedGoogleSearch: boolean }> {
   const { apiKey, model: configuredModel } = await getGeminiConfig();
   if (!apiKey) {
     throw new Error(
@@ -398,19 +398,36 @@ async function callGeminiApi(params: {
   const candidateModels = await resolveModelChain(apiKey, configuredModel);
 
   const primary = await invokeGeminiCandidates(apiKey, candidateModels, params);
-  if (primary.text) return primary.text;
+  if (primary.text) {
+    return { text: primary.text, usedGoogleSearch: Boolean(params.useGoogleSearch) };
+  }
 
   // Se Google Search grounding falhou por limitação do plano/modelo, tenta novamente sem a tool
+  // e sinaliza usedGoogleSearch = false para o app alertar que exige conferência humana.
   if (params.useGoogleSearch) {
     const fallback = await invokeGeminiCandidates(apiKey, candidateModels.slice(0, 3), {
       ...params,
       useGoogleSearch: false,
       responseMimeType: "application/json",
     });
-    if (fallback.text) return fallback.text;
+    if (fallback.text) {
+      return { text: fallback.text, usedGoogleSearch: false };
+    }
   }
 
   throw new Error(primary.lastError);
+}
+
+async function callGeminiApi(params: {
+  systemInstruction: string;
+  userPrompt: string;
+  useGoogleSearch?: boolean;
+  responseMimeType?: "application/json" | "text/plain";
+  temperature?: number;
+  maxOutputTokens?: number;
+}): Promise<string> {
+  const res = await callGeminiApiWithMeta(params);
+  return res.text;
 }
 
 export type DiscoveredLeadCandidate = {
@@ -425,6 +442,8 @@ export type DiscoveredLeadCandidate = {
   hasWebsite: boolean;
   difficulties: string[];
   notes: string | null;
+  source?: "osm" | "google_places" | "gemini_web" | "gemini_fallback";
+  grounded?: boolean;
 };
 
 function extractJsonArray(rawText: string): unknown[] {
@@ -500,7 +519,7 @@ Quantidade desejada: ${safeCount}.
 Critério adicional do vendedor: ${input.criteria?.trim() || "Priorizar empresas locais com número de WhatsApp/celular ativo e sem site próprio ou com site desatualizado."}.
 Retorne somente o JSON array.`;
 
-  const rawText = await callGeminiApi({
+  const { text: rawText, usedGoogleSearch } = await callGeminiApiWithMeta({
     systemInstruction,
     userPrompt,
     useGoogleSearch: true,
@@ -510,6 +529,7 @@ Retorne somente o JSON array.`;
 
   const items = extractJsonArray(rawText);
   const results: DiscoveredLeadCandidate[] = [];
+  const geminiSource = usedGoogleSearch ? "gemini_web" : "gemini_fallback";
 
   for (const raw of items) {
     if (!raw || typeof raw !== "object") continue;
@@ -560,7 +580,10 @@ Retorne somente o JSON array.`;
           ? ["Site Antigo / Lento"]
           : ["Não possui site"];
 
-    const notes = obj.notes ? String(obj.notes).trim().slice(0, 500) : null;
+    const baseNote = obj.notes ? String(obj.notes).trim().slice(0, 440) : null;
+    const notes = usedGoogleSearch
+      ? baseNote
+      : `${baseNote ? `${baseNote} ` : ""}(Sugestão IA sem busca web — conferir no Maps.)`.slice(0, 500);
 
     results.push({
       companyName,
@@ -574,6 +597,8 @@ Retorne somente o JSON array.`;
       hasWebsite: Boolean(websiteUrl),
       difficulties,
       notes,
+      source: geminiSource,
+      grounded: usedGoogleSearch,
     });
   }
 

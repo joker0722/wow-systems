@@ -122,6 +122,20 @@ export function BillingView({
       </div>
 
       {/* Faixa unificada de métricas financeiras */}
+      {loading && !summary ? (
+        <section
+          aria-label="Carregando métricas financeiras"
+          className="grid grid-cols-2 divide-x divide-y divide-subtle rounded-2xl border border-subtle bg-surface lg:grid-cols-4 lg:divide-y-0"
+        >
+          {[1, 2, 3, 4].map((n) => (
+            <div key={n} className="space-y-2.5 p-4 sm:p-5">
+              <div className="h-3.5 w-24 animate-pulse rounded bg-elevated" />
+              <div className="h-7 w-32 animate-pulse rounded bg-elevated" />
+              <div className="h-3 w-20 animate-pulse rounded bg-elevated" />
+            </div>
+          ))}
+        </section>
+      ) : (
       <section className="grid grid-cols-2 divide-x divide-y divide-subtle rounded-2xl border border-subtle bg-surface lg:grid-cols-4 lg:divide-y-0">
         <div className="p-4 sm:p-5">
           <span className="text-xs font-medium text-ink-secondary">
@@ -171,6 +185,7 @@ export function BillingView({
           </p>
         </div>
       </section>
+      )}
 
       {/* Meta Mensal & Comissão do Vendedor (isolado) */}
       {!isAdmin && summary && (

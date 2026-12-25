@@ -6,6 +6,7 @@ import {
   sanitizeOptionalUrl,
 } from "@/lib/security";
 import { BR_STATES } from "@/lib/constants";
+import { attachOriginToNotes } from "@/lib/lead-quality";
 
 export const LEAD_EXPIRATION_HOURS = 24;
 
@@ -212,6 +213,8 @@ export async function filterOutExistingLeads<
       filteredExistingCount++;
       continue;
     }
+    if (p) dedupe.phones.add(p);
+    dedupe.companies.add(c);
     fresh.push(item);
   }
   return { fresh, filteredExistingCount };
@@ -359,7 +362,7 @@ export async function importLeadsFromCsv(
       difficulties: JSON.stringify(difficulties),
       hasWebsite: Boolean(websiteUrl),
       websiteUrl,
-      notes: notes?.slice(0, 1000) ?? null,
+      notes: attachOriginToNotes(notes?.slice(0, 950) ?? null, "csv"),
       status: "DISPONIVEL",
     });
     if (dedupePhone) dedupe.phones.add(dedupePhone);

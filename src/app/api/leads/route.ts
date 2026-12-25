@@ -9,6 +9,7 @@ import {
   validateSameOrigin,
 } from "@/lib/security";
 import { releaseExpiredUncontactedLeads } from "@/services/prospecting";
+import { attachOriginToNotes } from "@/lib/lead-quality";
 
 const createLeadSchema = z.object({
   companyName: z.string().trim().min(2, "Informe o nome da empresa.").max(140),
@@ -332,7 +333,7 @@ export async function POST(request: NextRequest) {
       difficulties: JSON.stringify(difficulties),
       hasWebsite: data.hasWebsite || Boolean(websiteUrl),
       websiteUrl,
-      notes: data.notes || null,
+      notes: attachOriginToNotes(data.notes || null, "manual"),
       status: "DISPONIVEL",
     },
   });

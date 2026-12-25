@@ -27,6 +27,7 @@ import {
 } from "lucide-react";
 import { BrandLogo } from "@/components/BrandLogo";
 import { ThemeToggle } from "@/components/ThemeToggle";
+import { Operations } from "./Operations";
 import { WhatsAppAlerts } from "@/components/WhatsAppAlerts";
 import { InstallAppButton } from "@/components/PwaRegister";
 import { DeviceLockOverlay } from "@/components/DeviceLockOverlay";
@@ -69,6 +70,9 @@ import { BillingView } from "@/components/BillingView";
 import { PreviewGeneratorView } from "@/components/PreviewGeneratorView";
 import { AiCenterView } from "@/components/AiCenterView";
 import { AdminPanelView } from "@/components/AdminPanelView";
+import { MobileFloatingDock } from "@/components/MobileFloatingDock";
+import { CommandPaletteModal } from "@/components/CommandPaletteModal";
+import { DesktopStatusBar } from "@/components/DesktopStatusBar";
 import type {
   AdminLoginAttemptItem,
   AdminRateLimitItem,
@@ -199,6 +203,7 @@ export function WorkspaceShell({
   const [locations, setLocations] = useState<Array<{ state: string; city: string }>>([]);
   const [niches, setNiches] = useState<string[]>([]);
   const [leadsLoading, setLeadsLoading] = useState(true);
+  const [leadsError, setLeadsError] = useState<string | null>(null);
 
   const [scripts, setScripts] = useState<ScriptItem[]>([]);
   const [sales, setSales] = useState<SaleItem[]>([]);
@@ -218,6 +223,9 @@ export function WorkspaceShell({
   const [closingSaleLead, setClosingSaleLead] = useState<LeadItem | null>(null);
   const [claimingId, setClaimingId] = useState<string | null>(null);
   const [manualRefreshing, setManualRefreshing] = useState(false);
+  const [commandPaletteOpen, setCommandPaletteOpen] = useState(false);
+  const [lastSyncedAt, setLastSyncedAt] = useState<Date | null>(null);
+  const [isOffline, setIsOffline] = useState(false);
   const [toast, setToast] = useState<{ msg: string; tone: "success" | "error" } | null>(null);
 
   // Dispositivo salvo, desbloqueio nativo (Biometria / Face ID / Senha) e trava de inatividade (15 min)
@@ -580,6 +588,7 @@ export function WorkspaceShell({
     if (!hasLoadedLeadsOnceRef.current) {
       setLeadsLoading(true);
     }
+    setLeadsError(null);
     try {
       const scope =
         activeNav === "mine"
@@ -612,7 +621,11 @@ export function WorkspaceShell({
         setLockReason("manual");
         return;
       }
-      if (!res.ok) return;
+      if (!res.ok) {
+        const errData = (await res.json().catch(() => null)) as { error?: string } | null;
+        setLeadsError(errData?.error || "Não foi possível carregar os leads agora.");
+        return;
+      }
 
       const data = (await res.json()) as {
         leads: LeadItem[];
@@ -635,6 +648,7 @@ export function WorkspaceShell({
       if (err instanceof DOMException && err.name === "AbortError") {
         return;
       }
+      setLeadsError("Falha de conexão ao carregar leads. Verifique sua internet e tente novamente.");
     } finally {
       if (!controller.signal.aborted) {
         setLeadsLoading(false);
@@ -1044,11 +1058,88 @@ export function WorkspaceShell({
     setManualRefreshing(true);
     try {
       await refreshAll();
+      setLastSyncedAt(new Date());
       notify("Dados atualizados.");
     } finally {
       setManualRefreshing(false);
     }
   };
+
+  useEffect(() => {
+    if (!leadsLoading) {
+      setLastSyncedAt(new Date());
+    }
+  }, [leads, leadsLoading]);
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    setIsOffline(!navigator.onLine);
+    const onOnline = () => setIsOffline(false);
+    const onOffline = () => setIsOffline(true);
+
+    const onKeyDown = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
+        e.preventDefault();
+        setCommandPaletteOpen((open) => !open);
+        return;
+      }
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "l") {
+        if (userDevices.length > 0 || savedDevice) {
+          e.preventDefault();
+          setLockReason("manual");
+          writeAppLockedState("manual");
+        }
+        return;
+      }
+      if (e.key === "Escape") {
+        if (commandPaletteOpen) {
+          setCommandPaletteOpen(false);
+        } else if (selectedLeadId) {
+          setSelectedLeadId(null);
+        } else if (mobileMenuOpen) {
+          setMobileMenuOpen(false);
+        }
+      }
+    };
+
+    const onNativeBack = (e: Event) => {
+      if (commandPaletteOpen) {
+        e.preventDefault();
+        setCommandPaletteOpen(false);
+      } else if (closingSaleLead) {
+        e.preventDefault();
+        setClosingSaleLead(null);
+      } else if (quickCadenceOpen) {
+        e.preventDefault();
+        setQuickCadenceOpen(false);
+      } else if (selectedLeadId) {
+        e.preventDefault();
+        setSelectedLeadId(null);
+      } else if (mobileMenuOpen) {
+        e.preventDefault();
+        setMobileMenuOpen(false);
+      }
+    };
+
+    window.addEventListener("online", onOnline);
+    window.addEventListener("offline", onOffline);
+    window.addEventListener("keydown", onKeyDown);
+    window.addEventListener("wow:back", onNativeBack);
+    return () => {
+      window.removeEventListener("online", onOnline);
+      window.removeEventListener("offline", onOffline);
+      window.removeEventListener("keydown", onKeyDown);
+      window.removeEventListener("wow:back", onNativeBack);
+    };
+  }, [
+    closingSaleLead,
+    commandPaletteOpen,
+    mobileMenuOpen,
+    quickCadenceOpen,
+    savedDevice,
+    selectedLeadId,
+    userDevices.length,
+  ]);
 
   const handleGoHome = () => {
     setActiveNav("regional");
@@ -1190,6 +1281,7 @@ export function WorkspaceShell({
     badge?: number;
     adminOnly?: boolean;
   }> = [
+    { id: "operations", label: "Operações", icon: LayoutTemplate },
     { id: "regional", label: "Prospecção Regional", icon: Globe2 },
     { id: "mine", label: "Meus Atendimentos", icon: Briefcase, badge: kpis.myActiveCount },
     { id: "free", label: "Fila de Leads Livres", icon: Inbox, badge: kpis.freeLeadsCount },
@@ -1201,7 +1293,7 @@ export function WorkspaceShell({
       icon: DollarSign,
     },
     ...(SKETCH_STUDIO_ENABLED
-      ? [{ id: "previews" as const, label: "Gerador de Esboços", icon: LayoutTemplate }]
+      ? [{ id: "previews" as const, label: "Ofertas & Modelos", icon: LayoutTemplate }]
       : []),
     { id: "admin", label: "Configurações / Equipe", icon: Settings, adminOnly: true },
   ];
@@ -1670,10 +1762,19 @@ export function WorkspaceShell({
                   type="search"
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
-                  placeholder="Buscar empresa, nicho ou telefone… (/)"
+                  placeholder="Buscar empresa, nicho ou telefone…"
                   aria-label="Busca global de leads"
-                  className="h-9 w-full rounded-lg border border-subtle bg-canvas pl-9 pr-3 text-xs text-ink placeholder:text-ink-muted focus:border-crimson"
+                  className="h-9 w-full rounded-lg border border-subtle bg-canvas pl-9 pr-16 text-xs text-ink placeholder:text-ink-muted focus:border-crimson"
                 />
+                <button
+                  type="button"
+                  onClick={() => setCommandPaletteOpen(true)}
+                  title="Abrir busca rápida e comandos (Ctrl+K)"
+                  aria-label="Abrir busca rápida e comandos"
+                  className="absolute right-1.5 top-1/2 -translate-y-1/2 rounded-md border border-subtle bg-surface px-1.5 py-0.5 font-mono text-[10px] font-medium text-ink-muted transition-colors hover:border-strong hover:text-ink"
+                >
+                  Ctrl+K
+                </button>
               </div>
 
               <button
@@ -1814,8 +1915,24 @@ export function WorkspaceShell({
           )}
         </header>
 
-        {/* 3. ÁREA CENTRAL */}
-        <main className="mx-auto w-full max-w-7xl flex-1 px-3 py-4 pb-8 sm:px-5 sm:py-6 lg:px-6">
+        {/* 3. ÁREA CENTRAL + SPLIT-PANE DESKTOP */}
+        <div className="flex min-w-0 flex-1 items-start">
+          <main className="mx-auto w-full max-w-7xl min-w-0 flex-1 px-3 py-4 pb-24 sm:px-5 sm:py-6 lg:px-6 lg:pb-8">
+            {isOffline && (
+              <div
+                role="status"
+                className="mb-4 flex items-center justify-between gap-3 rounded-xl border border-amber-brand/40 bg-amber-brand/10 px-4 py-2.5 text-xs text-amber-brand"
+              >
+                <span>Sem conexão com a internet. Algumas ações aguardam reconexão.</span>
+                <button
+                  type="button"
+                  onClick={() => void handleManualRefresh()}
+                  className="shrink-0 rounded-lg border border-amber-brand/40 px-2.5 py-1 text-[11px] font-semibold hover:bg-amber-brand/15"
+                >
+                  Tentar agora
+                </button>
+              </div>
+            )}
           {/* Convite discreto para ativar desbloqueio por biometria / Face ID / senha do aparelho */}
           {platformBioSupported &&
             !loadingDevices &&
@@ -1859,6 +1976,7 @@ export function WorkspaceShell({
               </div>
             )}
 
+          {activeNav === "operations" && <Operations key={sessionStorageKey} admin={user.role==="ADMIN"} closeSale={setClosingSaleLead} />}
           {isLeadScreen && (
             <LeadsWorkspaceView
               mode={activeNav as "regional" | "free" | "mine"}
@@ -1866,6 +1984,9 @@ export function WorkspaceShell({
               leads={leads}
               kpis={kpis}
               loading={leadsLoading}
+              error={leadsError}
+              onRetry={() => void fetchLeads()}
+              searchQuery={searchQuery}
               difficultyTab={difficultyTab}
               onChangeDifficultyTab={setDifficultyTab}
               mineFilter={mineFilter}
@@ -1875,6 +1996,15 @@ export function WorkspaceShell({
               onChangeNiche={setSelectedNiche}
               selectedState={selectedState}
               selectedCities={selectedCities}
+              onClearAllFilters={() => {
+                setSelectedState("TODOS");
+                setSelectedCities([]);
+                setSelectedNiche("TODOS");
+                setDifficultyTab("all");
+                setMineFilter("all");
+                setSearchQuery("");
+                setDebouncedQuery("");
+              }}
               selectedLeadId={selectedLeadId}
               claimingId={claimingId}
               onSelectLead={(lead) => setSelectedLeadId(lead.id)}
@@ -1954,11 +2084,63 @@ export function WorkspaceShell({
             />
           )}
         </main>
+
+          {/* INSPETOR ACOPLADO À DIREITA NO DESKTOP (Split-Pane sem escurecer a lista) */}
+          {selectedLead && (
+            <div className="hidden xl:block">
+              <LeadDetailDrawer
+                lead={selectedLead}
+                user={user}
+                timeZone={timeZone}
+                scripts={scripts}
+                sellers={adminUsers}
+                variant="docked"
+                onClose={() => setSelectedLeadId(null)}
+                onRefresh={refreshAll}
+                onOptimisticContact={handleOptimisticContact}
+                onOpenCloseSale={(lead) => setClosingSaleLead(lead)}
+                onOpenSketchStudio={(lead) => {
+                  setSketchTargetLead(lead);
+                  setSelectedLeadId(null);
+                  setActiveNav("previews");
+                }}
+                onNotify={notify}
+              />
+            </div>
+          )}
+        </div>
+
+        {/* BARRA DE STATUS NATIVA INFERIOR (Desktop) */}
+        <DesktopStatusBar
+          brandName={getBrandMeta(user.activeBrand).name}
+          lastSyncedAt={lastSyncedAt}
+          leadsCount={leads.length}
+          canLock={isCurrentDeviceProtected}
+          onOpenCommandPalette={() => setCommandPaletteOpen(true)}
+        />
       </div>
 
-      {/* GAVETA LATERAL DIREITA */}
+      {/* DOCK FLUTUANTE MOBILE WEB */}
+      {!selectedLead &&
+        !closingSaleLead &&
+        !quickCadenceOpen &&
+        !mobileMenuOpen &&
+        !deviceModalOpen &&
+        !lockReason &&
+        !commandPaletteOpen && (
+          <MobileFloatingDock
+            activeNav={activeNav}
+            myActiveCount={kpis.myActiveCount}
+            onSelect={(target) => {
+              setActiveNav(target);
+              setMobileFiltersOpen(false);
+            }}
+          />
+        )}
+
+      {/* BOTTOM SHEET MOBILE / GAVETA TABLET (< xl) */}
       {selectedLead && (
-        <>
+        <div className="xl:hidden">
           <div
             className="fixed inset-0 z-40 bg-black/60"
             onClick={() => setSelectedLeadId(null)}
@@ -1969,6 +2151,7 @@ export function WorkspaceShell({
             timeZone={timeZone}
             scripts={scripts}
             sellers={adminUsers}
+            variant="sheet"
             onClose={() => setSelectedLeadId(null)}
             onRefresh={refreshAll}
             onOptimisticContact={handleOptimisticContact}
@@ -1980,8 +2163,33 @@ export function WorkspaceShell({
             }}
             onNotify={notify}
           />
-        </>
+        </div>
       )}
+
+      {/* COMMAND PALETTE (Ctrl+K) */}
+      <CommandPaletteModal
+        open={commandPaletteOpen}
+        onClose={() => setCommandPaletteOpen(false)}
+        navItems={visibleNavItems}
+        leads={leads}
+        canSwitchBrand={user.brandAccess === "BOTH"}
+        activeBrandLabel={getBrandMeta(user.activeBrand).name}
+        canLock={isCurrentDeviceProtected}
+        onSelectNav={(target) => {
+          setActiveNav(target);
+          setMobileMenuOpen(false);
+        }}
+        onSelectLead={(lead) => {
+          setSelectedLeadId(lead.id);
+        }}
+        onOpenQuickCadence={() => setQuickCadenceOpen(true)}
+        onRefresh={() => void handleManualRefresh()}
+        onSwitchBrand={() => {
+          const nextBrand = user.activeBrand === "WOW" ? "VENDRA" : "WOW";
+          void handleSwitchBrand(nextBrand);
+        }}
+        onLockNow={handleLockNow}
+      />
 
       {/* MODAL MODO DISPARO 1-A-1 */}
       <QuickCadenceModal

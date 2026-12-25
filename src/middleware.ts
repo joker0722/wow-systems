@@ -89,6 +89,9 @@ export async function middleware(request: NextRequest) {
     pathname === "/manifest.webmanifest" ||
     pathname === "/sw.js" ||
     pathname.startsWith("/brand/") ||
+    pathname.startsWith("/cliente/") ||
+    pathname === "/api/cliente" ||
+    pathname === "/api/preview-event" ||
     pathname.startsWith("/preview/") ||
     pathname === "/preview" ||
     pathname.startsWith("/proposta/") ||
@@ -122,7 +125,8 @@ export async function middleware(request: NextRequest) {
     pathname === "/api/auth/status" ||
     pathname === "/api/auth/webauthn/login/options" ||
     pathname === "/api/auth/webauthn/login/verify" ||
-    pathname.startsWith("/api/previews/public/")
+    pathname.startsWith("/api/previews/public/") ||
+    (request.method === "GET" && pathname.startsWith("/api/uploads/preview-image/"))
   ) {
     return NextResponse.next();
   }

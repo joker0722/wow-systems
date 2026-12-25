@@ -19,8 +19,4 @@ Execute `npx tsx scripts/whatsapp-test.ts` para a simulação local.
 
 ## Instalação
 
-No iPhone abra a URL HTTPS no Safari, toque em Compartilhar, Adicionar à Tela de Início, Abrir como App da Web e Adicionar. No Android use Instalar App no CRM ou o menu do Chrome.
-
-No Windows com Rust instalado, defina $env:WOW_URL com a origem HTTPS oficial e execute `rustc --edition 2021 -O desktop/main.rs -o WOW.exe`. Outra opção após publicar o workflow é executar WOW Windows no GitHub Actions, informar a origem HTTPS e baixar WOW-Windows. O lançador sem assinatura usa Edge ou Chrome e precisa da plataforma online.
-
-Para ativar a compilação pelo GitHub Actions, publique desktop/windows.yml.example como .github/workflows/windows.yml com uma credencial autorizada a criar workflows.
+No Windows, use WOW-Systems-Setup.exe. No Android, instale WOW-Systems.apk. Para recompilar consulte [Aplicativos WOW](desktop/README.md). No iPhone, a alternativa disponível é abrir a URL HTTPS no Safari, tocar em Compartilhar, Adicionar à Tela de Início, Abrir como App da Web e Adicionar.

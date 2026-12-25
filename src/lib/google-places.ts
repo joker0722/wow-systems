@@ -146,6 +146,8 @@ export async function searchGooglePlacesLeads(params: {
         hasWebsite,
         difficulties,
         notes: ratingNote,
+        source: "google_places",
+        grounded: true,
       });
     }
   }

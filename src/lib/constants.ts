@@ -1,5 +1,9 @@
 export const SKETCH_STUDIO_ENABLED = true;
 
+// Modo somente Web (aplicativos nativos e instalação PWA desativados).
+// Alterar para `true` para reativar PWA / camada de aplicativo no futuro.
+export const APPS_ENABLED = false;
+
 export const LEAD_STATUSES = [
   "DISPONIVEL",
   "EM_ATENDIMENTO",
